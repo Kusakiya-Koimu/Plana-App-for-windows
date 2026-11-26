@@ -75,6 +75,27 @@ void main() {
     expect(remapPromptPresetId(id, _all, 'Anima'), 'none');
   });
 
+  test('official quality tags stay in the base segment on generation and import', () {
+    const model = 'NAI 5.0 Full';
+    final preset = resolvePromptPreset('official/light/heavy', _all, model)!;
+    const base = 'sky, ||rain|cloud, Text: sample||';
+    for (final tail in [' | portrait, Text: B', ', Text: A | portrait']) {
+      final prompt = base + tail;
+      final merged = applyPromptPreset(preset, prompt, 'fog');
+      expect(merged.positive, '$base, ${preset.positive}$tail');
+      final recovered = detectPromptPreset(
+        _all, merged.positive, merged.negative,
+        sourceModel: model, hintQt: 3, hintUcPreset: 2,
+      );
+      expect(recovered?.positive, prompt);
+    }
+    final old = detectPromptPreset(
+      _all, 'sky | portrait, ${preset.positive}', '${preset.negative}, fog',
+      sourceModel: model, hintQt: 3, hintUcPreset: 2,
+    );
+    expect(old?.positive, 'sky | portrait');
+  });
+
   group('内置档按系列分组', () {
     test('V5 只看到 v5 档,4.5 只看到 legacy 档', () {
       final v5 = promptPresetsForModel(_all, 'NAI 5.0 Full').map((p) => p.id);

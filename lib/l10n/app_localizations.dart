@@ -13504,11 +13504,29 @@ abstract class AppLocalizations {
   /// **'兽人专注'**
   String get presetFurryFocus;
 
-  /// No description provided for @legacyAndCustomPresets.
+  /// No description provided for @customPresets.
   ///
   /// In zh, this message translates to:
-  /// **'旧版组合与自定义预设'**
-  String get legacyAndCustomPresets;
+  /// **'自定义预设'**
+  String get customPresets;
+
+  /// No description provided for @officialPositivePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'主提示词末尾，在 Text: 或分段符 | 之前'**
+  String get officialPositivePosition;
+
+  /// No description provided for @officialNegativePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'手写负面提示词之前'**
+  String get officialNegativePosition;
+
+  /// No description provided for @officialMediumNegativePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'Medium 固定使用 Heavy，忽略手写负面词'**
+  String get officialMediumNegativePosition;
 
   /// No description provided for @combinedPresetActive.
   ///

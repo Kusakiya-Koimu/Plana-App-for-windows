@@ -315,7 +315,7 @@ class _PromptPresetManagePageState
                     ),
                   ),
                   Text(
-                    context.l10n.legacyAndCustomPresets,
+                    context.l10n.customPresets,
                     style: context.texts.titleSmall,
                   ),
                 ],

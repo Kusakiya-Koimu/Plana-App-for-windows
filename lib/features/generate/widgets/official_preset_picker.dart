@@ -62,6 +62,7 @@ class OfficialPresetPicker extends ConsumerWidget {
         .setActive(OfficialPromptPair(q, n).id);
     final positive = _field<QualityTier>(
       l.officialPositivePreset,
+      l.officialPositivePosition,
       quality,
       qualityOptions,
       (v) => qualityTierName(l, v),
@@ -70,6 +71,7 @@ class OfficialPresetPicker extends ConsumerWidget {
     );
     final negative = _field<NegativeTier>(
       l.officialNegativePreset,
+      medium ? l.officialMediumNegativePosition : l.officialNegativePosition,
       uc,
       negativeTiersForModel(model),
       (v) => negativeTierName(l, v),
@@ -80,6 +82,7 @@ class OfficialPresetPicker extends ConsumerWidget {
       builder: (context, box) => box.maxWidth < 390
           ? Column(children: [positive, const SizedBox(height: 12), negative])
           : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(child: positive),
                 const SizedBox(width: 12),
@@ -91,6 +94,7 @@ class OfficialPresetPicker extends ConsumerWidget {
 
   Widget _field<T>(
     String label,
+    String position,
     T? value,
     List<T> options,
     String Function(T) name,
@@ -99,6 +103,8 @@ class OfficialPresetPicker extends ConsumerWidget {
   ) => InputDecorator(
     decoration: InputDecoration(
       labelText: label,
+      helperText: position,
+      helperMaxLines: 3,
       border: const OutlineInputBorder(),
       isDense: true,
     ),

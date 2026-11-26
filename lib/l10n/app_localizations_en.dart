@@ -8065,7 +8065,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get presetFurryFocus => 'Furry focus';
 
   @override
-  String get legacyAndCustomPresets => 'Legacy and custom presets';
+  String get customPresets => 'Custom presets';
+
+  @override
+  String get officialPositivePosition =>
+      'End of the base prompt, before Text: or a | separator';
+
+  @override
+  String get officialNegativePosition => 'Before your negative prompt';
+
+  @override
+  String get officialMediumNegativePosition =>
+      'Medium uses Heavy and ignores your negative prompt';
 
   @override
   String get combinedPresetActive => 'Combined preset active';

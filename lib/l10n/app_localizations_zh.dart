@@ -7486,7 +7486,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get presetFurryFocus => '兽人专注';
 
   @override
-  String get legacyAndCustomPresets => '旧版组合与自定义预设';
+  String get customPresets => '自定义预设';
+
+  @override
+  String get officialPositivePosition => '主提示词末尾，在 Text: 或分段符 | 之前';
+
+  @override
+  String get officialNegativePosition => '手写负面提示词之前';
+
+  @override
+  String get officialMediumNegativePosition => 'Medium 固定使用 Heavy，忽略手写负面词';
 
   @override
   String get combinedPresetActive => '当前使用组合预设';

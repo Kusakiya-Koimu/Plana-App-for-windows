@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/store/atomic_file.dart' show writeStringAtomic;
 import '../../l10n/l10n.dart';
-import 'auto_text.dart' show userTextMarker;
+import 'auto_text.dart' show splitPromptChunks, userTextMarker;
 import 'models.dart'
     show isNai5Model, GenerateState, GenProvider, providerOfModel;
 import 'generate_state.dart';
@@ -441,6 +441,21 @@ String joinPromptParts(String a, String b) {
   return (prompt.substring(0, m.start), prompt.substring(m.start));
 }
 
+/// Official presets belong to the base segment. A randomizer alternative may
+/// itself contain pipes or a Text: marker.
+(String, String) _officialSuffixParts(String prompt) {
+  if (!prompt.contains('|')) return _splitAtTextMarker(prompt);
+  final base = splitPromptChunks(prompt).first;
+  for (final match in userTextMarker.allMatches(base)) {
+    if (base.substring(0, match.start).split('||').length.isOdd) {
+      return (prompt.substring(0, match.start), prompt.substring(match.start));
+    }
+  }
+  if (base.length == prompt.length) return (prompt, '');
+  final end = base.trimRight().length;
+  return (prompt.substring(0, end), prompt.substring(end));
+}
+
 /// 把处理过的前半段与 `text:` 那一段接回去,分隔符**统一规范成 `, `**。
 ///
 /// 标记正则会把 `text:` 前面那个分隔符一起吃掉(`, text:` 里吃的是空格,逗号留在
@@ -449,6 +464,7 @@ String joinPromptParts(String a, String b) {
 /// 没有逗号的形态 —— 对模型等价,但往返不逐字。这里规范成逗号形式,两侧对称。
 String _rejoinTextBlock(String merged, String rest) {
   if (rest.isEmpty) return merged;
+  if (rest.trimLeft().startsWith('|')) return merged + rest;
   final tail = rest.replaceFirst(RegExp(r'^[\s,]+'), '');
   if (merged.isEmpty) return tail;
   return '$merged, $tail';
@@ -467,7 +483,9 @@ String _rejoinTextBlock(String merged, String rest) {
   var nextPositive = positive;
   if (p.positive.isNotEmpty) {
     if (p.suffixPositive) {
-      final (head, rest) = _splitAtTextMarker(positive);
+      final (head, rest) = p.isDefault
+          ? _officialSuffixParts(positive)
+          : _splitAtTextMarker(positive);
       nextPositive = _rejoinTextBlock(
         // joinPromptParts 只 trim 空白,末尾那个逗号得自己削,否则会拼出 `a,, b`
         joinPromptParts(head.replaceFirst(RegExp(r'[\s,]+$'), ''), p.positive),
@@ -738,7 +756,8 @@ String get naiMediumNegativePrompt =>
   String? sourceModel,
 }) {
   // 与 applyPromptPreset 对称:后缀是拼在 `text:` 之前的,剥的时候也只在那一段里剥
-  final (posHead, posTextBlock) = _splitAtTextMarker(positive);
+  final legacyParts = _splitAtTextMarker(positive);
+  final officialParts = _officialSuffixParts(positive);
   final hinted = naiMedium
       ? {
           for (final entry in _presetOfficialSource.entries)
@@ -804,20 +823,29 @@ String get naiMediumNegativePrompt =>
     //
     // 放宽到两端不会松掉判据:真正把误判挡住的是「正负两边都要剥得掉」,
     // 而负面一律前缀、从没变过。
-    final restPos = wantPos.isEmpty
-        ? posHead
-        : (_stripTagRun(posHead, wantPos, suffix: c.preset.suffixPositive) ??
-              _stripTagRun(posHead, wantPos, suffix: !c.preset.suffixPositive));
-    if (restPos == null) continue;
     final restNeg = wantNeg.isEmpty
         ? negative
         : _stripTagRun(negative, wantNeg, suffix: false);
     if (restNeg == null) continue;
-    return (
-      preset: c.preset,
-      positive: _rejoinTextBlock(restPos, posTextBlock),
-      negative: restNeg,
-    );
+    if (wantPos.isEmpty) {
+      return (preset: c.preset, positive: positive, negative: restNeg);
+    }
+    // Older builds could append official quality tags after the last segment.
+    for (final (head, tail) in {
+      if (c.preset.isDefault && c.preset.suffixPositive) officialParts,
+      legacyParts,
+    }) {
+      final restPos =
+          _stripTagRun(head, wantPos, suffix: c.preset.suffixPositive) ??
+          _stripTagRun(head, wantPos, suffix: !c.preset.suffixPositive);
+      if (restPos != null) {
+        return (
+          preset: c.preset,
+          positive: _rejoinTextBlock(restPos, tail),
+          negative: restNeg,
+        );
+      }
+    }
   }
   return null;
 }

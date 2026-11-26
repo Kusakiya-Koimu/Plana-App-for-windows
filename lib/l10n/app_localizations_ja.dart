@@ -7489,7 +7489,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get presetFurryFocus => 'ケモノ重視';
 
   @override
-  String get legacyAndCustomPresets => '従来の組み合わせとカスタムプリセット';
+  String get customPresets => 'カスタムプリセット';
+
+  @override
+  String get officialPositivePosition => '基本プロンプトの末尾（Text: または区切りの | の前）';
+
+  @override
+  String get officialNegativePosition => '手入力のネガティブプロンプトの前';
+
+  @override
+  String get officialMediumNegativePosition =>
+      'Medium は Heavy 固定。手入力のネガティブは適用されません';
 
   @override
   String get combinedPresetActive => '組み合わせプリセットを使用中';
