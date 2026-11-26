@@ -7,9 +7,12 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/store/atomic_file.dart' show writeStringAtomic;
 import '../../l10n/l10n.dart';
 import 'auto_text.dart' show userTextMarker;
-import 'models.dart' show isNai5Model, GenerateState;
+import 'models.dart'
+    show isNai5Model, GenerateState, GenProvider, providerOfModel;
 import 'generate_state.dart';
 import 'canvas_state.dart';
+import 'official_prompt_pair.dart';
+export 'official_prompt_pair.dart';
 
 /// 提示词预设:生成时拼进正/负提示词,不占用输入框。
 /// 对齐 web `utils/storage.ts` 的 PromptPresetData + LeftSidebar 预设弹窗:
@@ -154,6 +157,10 @@ const kDefaultPromptPresets = <PromptPreset>[
 
 /// 显示名:内置档按界面语言,自定义档原样。
 String presetDisplayName(AppLocalizations l, PromptPreset p) {
+  final pair = OfficialPromptPair.parse(p.id);
+  if (pair != null) {
+    return '${qualityTierName(l, pair.quality)} / ${negativeTierName(l, pair.negative)}';
+  }
   if (!p.isDefault) return p.name == '未命名' ? l.untitled : p.name;
   return switch (p.id) {
     'heavy' => l.presetHeavy,
@@ -202,7 +209,10 @@ final promptPresetsProvider =
 /// 这张画布实际用的档:记的那档后来被删了,按「无」算。
 String selectedPromptPresetId(GenerateState s, PromptPresetsState presets) {
   final id = s.promptPresetId;
-  return presets.presets.any((p) => p.id == id) ? id : 'none';
+  return OfficialPromptPair.parse(id) != null ||
+          presets.presets.any((p) => p.id == id)
+      ? id
+      : 'none';
 }
 
 final activePromptPresetIdProvider = Provider<String>((ref) {
@@ -221,7 +231,7 @@ final activePromptPresetProvider = Provider<PromptPreset?>((ref) {
     presets.presets,
     s.params.model,
   );
-  return presets.presets.where((p) => p.id == id).firstOrNull;
+  return resolvePromptPreset(id, presets.presets, s.params.model);
 });
 
 /// 持久化:support 目录 `prompt_presets.json`,只存自定义预设和顺序
@@ -300,7 +310,10 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
     // 在 await 之前记下画布:等库读完时人可能已经切去别的画布了
     final canvasId = ref.read(canvasWorkspaceProvider).activeId;
     final s = await future;
-    if (!s.presets.any((p) => p.id == id)) return;
+    if (OfficialPromptPair.parse(id) == null &&
+        !s.presets.any((p) => p.id == id)) {
+      return;
+    }
     ref
         .read(canvasWorkspaceProvider.notifier)
         .updatePrompts(canvasId, (p) => p.copyWith(promptPresetId: id));
@@ -399,7 +412,8 @@ class PromptPresetsNotifier extends AsyncNotifier<PromptPresetsState> {
     }, requirePersistence: requirePersistence);
     if (activeId != null &&
         ref.mounted &&
-        state.requireValue.presets.any((p) => p.id == activeId)) {
+        (OfficialPromptPair.parse(activeId) != null ||
+            state.requireValue.presets.any((p) => p.id == activeId))) {
       ref
           .read(canvasWorkspaceProvider.notifier)
           .updatePrompts(canvasId, (p) => p.copyWith(promptPresetId: activeId));
@@ -473,11 +487,33 @@ String _rejoinTextBlock(String merged, String rest) {
   );
 }
 
+PromptPreset? resolvePromptPreset(
+  String id,
+  List<PromptPreset> presets,
+  String model,
+) {
+  final pair = OfficialPromptPair.parse(id)?.forModel(model);
+  if (pair == null) return presets.where((p) => p.id == id).firstOrNull;
+  return PromptPreset(
+    id: pair.id,
+    name:
+        '${qualityTierName(l10nNow, pair.quality)} / ${negativeTierName(l10nNow, pair.negative)}',
+    positive: pair.positiveText(model),
+    negative: pair.negativeText(model),
+    suffixPositive: true,
+    isDefault: true,
+  );
+}
+
 /// 内置档是否带正面质量词(= `qualityToggle` 的取值)。
 /// 自定义预设不在这张表里,恒 false —— 拿得到预设对象的调用方应直接看
 /// `preset.positive.isNotEmpty`,这个函数只是给拿不到对象的地方兜底。
-bool builtinPresetHasPositive(String id) =>
-    kDefaultPromptPresets.any((p) => p.id == id && p.positive.isNotEmpty);
+bool builtinPresetHasPositive(String id) => switch (OfficialPromptPair.parse(
+  id,
+)) {
+  final pair? => pair.quality != QualityTier.none,
+  null => kDefaultPromptPresets.any((p) => p.id == id && p.positive.isNotEmpty),
+};
 
 // ==================== 预设 × 模型系列 ====================
 
@@ -509,6 +545,12 @@ String remapPromptPresetId(
   List<PromptPreset> presets,
   String displayModel,
 ) {
+  final official = OfficialPromptPair.parse(activeId);
+  if (official != null) {
+    return providerOfModel(displayModel) == GenProvider.nai
+        ? official.forModel(displayModel).id
+        : 'none';
+  }
   final visible = promptPresetsForModel(presets, displayModel);
   if (visible.any((p) => p.id == activeId)) return activeId;
   final eq = _presetEquivalents[activeId];
@@ -554,6 +596,13 @@ int _hintNum(String? name) {
 
 /// 随生成一起发出的档位提示;自定义预设 / 未知 id 一律 none(0)。
 ({int qt, int ucPreset}) promptPresetTagHints(String presetId) {
+  final pair = OfficialPromptPair.parse(presetId);
+  if (pair != null) {
+    return (
+      qt: _hintNum(pair.quality.name),
+      ucPreset: _hintNum(pair.negative.name),
+    );
+  }
   final src = _presetOfficialSource[presetId];
   return (qt: _hintNum(src?.quality), ucPreset: _hintNum(src?.uc));
 }
@@ -686,6 +735,7 @@ String get naiMediumNegativePrompt =>
   int? hintQt,
   int? hintUcPreset,
   bool naiMedium = false,
+  String? sourceModel,
 }) {
   // 与 applyPromptPreset 对称:后缀是拼在 `text:` 之前的,剥的时候也只在那一段里剥
   final (posHead, posTextBlock) = _splitAtTextMarker(positive);
@@ -701,9 +751,27 @@ String get naiMediumNegativePrompt =>
       ? promptPresetsForModel(presets, 'NAI 5.0 Full')
       : presets;
 
+  final importedPairs = <PromptPreset>[];
+  if (sourceModel != null &&
+      hintQt != null &&
+      (hintUcPreset != null || naiMedium)) {
+    for (final q in QualityTier.values.where(
+      (v) => _hintNum(v.name) == hintQt,
+    )) {
+      final tiers = naiMedium
+          ? [NegativeTier.heavy]
+          : negativeTiersForModel(sourceModel);
+      for (final n in tiers.where(
+        (v) => naiMedium || _hintNum(v.name) == hintUcPreset,
+      )) {
+        final pair = OfficialPromptPair(q, n).forModel(sourceModel);
+        importedPairs.add(resolvePromptPreset(pair.id, presets, sourceModel)!);
+      }
+    }
+  }
   final candidates =
       [
-        for (final p in eligible)
+        for (final p in [...eligible, ...importedPairs])
           if (p.positive.isNotEmpty || (!naiMedium && p.negative.isNotEmpty))
             (
               preset: p,
@@ -712,8 +780,16 @@ String get naiMediumNegativePrompt =>
                   (naiMedium ? 0 : _splitTags(p.negative).length),
             ),
       ]..sort((a, b) {
-        final ha = hinted.contains(a.preset.id) ? 1 : 0;
-        final hb = hinted.contains(b.preset.id) ? 1 : 0;
+        final ha = importedPairs.contains(a.preset)
+            ? 2
+            : hinted.contains(a.preset.id)
+            ? 1
+            : 0;
+        final hb = importedPairs.contains(b.preset)
+            ? 2
+            : hinted.contains(b.preset.id)
+            ? 1
+            : 0;
         return hb != ha ? hb - ha : b.weight - a.weight;
       });
 
@@ -746,37 +822,6 @@ String get naiMediumNegativePrompt =>
   return null;
 }
 
-/// 各模型的官方**负面档数组**——只留 id 顺序,档位正文 app 自己有。
-/// 线上 `ucPreset` 字段发的就是某档在这个数组里的下标。
-///
-/// ⚠ **每个模型的数组长度都不一样**,不能写死一张表:`none` 在 V5/4.5Full 是 4、
-/// 4.5Curated 是 3、V4 两档是 2、V3 是 3。4.5Curated 没有 furryFocus,V4 两档
-/// 连 humanFocus 都没有。以前这里写死 4,对后四者就是错的(只污染元数据、不影响
-/// 出图,但没理由留着)。2026-08-25 跟 web `officialPresets.ts` 的 OFFICIAL_UC 对齐。
-const _ucTiers = <String, List<String>>{
-  'v5': ['heavy', 'light', 'furryFocus', 'humanFocus', 'none'],
-  'v4.5-full': ['heavy', 'light', 'furryFocus', 'humanFocus', 'none'],
-  'v4.5-curated': ['heavy', 'light', 'humanFocus', 'none'],
-  'v4-full': ['heavy', 'light', 'none'],
-  'v4-curated': ['heavy', 'light', 'none'],
-  'v3': ['heavy', 'light', 'humanFocus', 'none'],
-};
-
-/// **API 模型 id**(`nai-diffusion-*`)→ [_ucTiers] 的键。
-/// 对齐 web `presetKeyForModel`;认不出一律按 v5 处理(与 web 同款兜底)。
-String _ucKeyForModel(String modelId) {
-  final m = modelId.toLowerCase();
-  if (m.startsWith('v5') || m.startsWith('nai-diffusion-5')) return 'v5';
-  if (m.contains('4.5') || m.contains('4-5')) {
-    return m.contains('curated') ? 'v4.5-curated' : 'v4.5-full';
-  }
-  if (m.startsWith('v4') || m.startsWith('nai-diffusion-4')) {
-    return m.contains('curated') ? 'v4-curated' : 'v4-full';
-  }
-  if (m.startsWith('v3') || m.startsWith('nai-diffusion-3')) return 'v3';
-  return 'v5';
-}
-
 /// 预设 id → 它套用的官方负面档名。表外(自定义预设)一律 none:负面词是用户
 /// 自己写的,不该再宣称套了官方档。`v5-*` 是把「正面质量档 + 负面档」并成一条
 /// 预设后的内置 id,取值跟随其官方负面档。
@@ -796,9 +841,10 @@ String _ucTierOf(String presetId) => switch (presetId) {
 ///
 /// 该模型没有的档(如 4.5Curated 的 furryFocus)落回它的 none 下标,同 web。
 int ucPresetValue(String presetId, String modelId) {
-  final tiers = _ucTiers[_ucKeyForModel(modelId)]!;
-  final i = tiers.indexOf(_ucTierOf(presetId));
-  if (i >= 0) return i;
-  final none = tiers.indexOf('none');
-  return none >= 0 ? none : tiers.length - 1;
+  final tiers = negativeTiersForModel(modelId);
+  final tier =
+      OfficialPromptPair.parse(presetId)?.negative ??
+      NegativeTier.values.byName(_ucTierOf(presetId));
+  final index = tiers.indexOf(tier);
+  return index >= 0 ? index : tiers.indexOf(NegativeTier.none);
 }

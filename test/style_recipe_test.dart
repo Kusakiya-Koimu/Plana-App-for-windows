@@ -62,6 +62,39 @@ void main() {
     expect(_artist().toJson().containsKey('recipe'), isFalse);
   });
 
+  test('旧画风档位能随推荐参数恢复、再备份；原生选择优先', () {
+    final item = _artist(recipe: _nai).toJson();
+    item['extra'] = {
+      'aaaliceStyleSettings': {'qualityPreset': 'none', 'ucPreset': 0},
+    };
+    final restored = TagEntry.fromJson(item)!;
+    expect(restored.recipe!.promptPresetId, 'official/none/heavy');
+    final backup = encodeBackupEntry(restored);
+    expect(
+      decodeBackupEntry(TagCategory.artist, backup)!.recipe!.promptPresetId,
+      'official/none/heavy',
+    );
+    item['recipe'] = {
+      ..._nai.toJson(),
+      'promptPresetId': 'official/standard/light',
+    };
+    expect(
+      TagEntry.fromJson(item)!.stylePromptPresetId,
+      'official/standard/light',
+    );
+    item.remove('recipe');
+    final standalone = TagEntry.fromJson(item)!;
+    expect(standalone.recipe, isNull);
+    expect(standalone.stylePromptPresetId, 'official/none/heavy');
+    expect(
+      decodeBackupEntry(
+        TagCategory.artist,
+        encodeBackupEntry(standalone),
+      )!.stylePromptPresetId,
+      'official/none/heavy',
+    );
+  });
+
   test('copyWith 保留适用模型与推荐参数；clearRecipe 才清掉', () {
     final e = _artist(recipe: _nai, models: ['v4.5-full']);
     final renamed = e.copyWith(name: '水彩 2');

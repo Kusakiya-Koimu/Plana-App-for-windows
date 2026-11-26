@@ -326,6 +326,22 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
+  testWidgets('official positive and negative can be selected independently', (
+    tester,
+  ) async {
+    gen.setModel('NAI 5.0 Full');
+    gen.setPromptPreset('none');
+    await mount(tester);
+    await open(tester);
+    await tap(tester, find.byType(DropdownButton<QualityTier>));
+    await tap(tester, find.text('Standard (标准)').last);
+    expect(presets.activeId, 'official/standard/none');
+    await tap(tester, find.byType(DropdownButton<NegativeTier>));
+    await tap(tester, find.text('Light (轻度)').last);
+    expect(presets.activeId, 'official/standard/light');
+    await finish(tester);
+  });
+
   for (final size in [(310.0, 1.0), (220.0, 1.4)]) {
     testWidgets(
       'main-only shortcut stays next to mode at width ${size.$1}, scale ${size.$2}',

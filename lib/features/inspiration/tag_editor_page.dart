@@ -2336,8 +2336,15 @@ class _TagEditorPageState extends ConsumerState<TagEditorPage> {
   Widget _recipeBody(ColorScheme scheme) {
     final r = _recipe;
     final importButton = OutlinedButton.icon(
-      onPressed: () =>
-          setState(() => _recipe = recipeOf(ref.read(generateProvider).params)),
+      onPressed: () {
+        final current = ref.read(generateProvider);
+        setState(
+          () => _recipe = recipeOf(
+            current.params,
+            promptPresetId: current.promptPresetId,
+          ),
+        );
+      },
       icon: const Icon(Icons.download_outlined, size: 16),
       label: Text(l10nNow.importToCreatePage, maxLines: 1, softWrap: false),
     );

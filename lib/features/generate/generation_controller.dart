@@ -571,7 +571,7 @@ class GenerationNotifier extends Notifier<GenPool> {
       ps.presets,
       s.params.model,
     );
-    final p = ps.presets.where((e) => e.id == id).firstOrNull;
+    final p = resolvePromptPreset(id, ps.presets, s.params.model);
     final qt = p != null && p.positive.isNotEmpty;
     if (p == null || (p.positive.isEmpty && p.negative.isEmpty)) {
       return (state: s, presetId: id, qualityToggle: qt);

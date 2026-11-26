@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../generate_state.dart';
 import '../models.dart';
 import '../preset_manage_page.dart';
+import 'official_preset_picker.dart';
 import '../prompt_presets.dart';
 import 'common.dart';
 import '../../../core/util/haptics.dart';
@@ -114,24 +115,22 @@ class _AdvancedSheetState extends ConsumerState<_AdvancedSheet> {
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
             children: [
               // 预设选择即时生效(全局偏好,不随「恢复默认/确认」走草稿)。
-              if (!draft.isNaiMedium) ...[
-                _SectionLabel('提示词预设'),
-                const SizedBox(height: 10),
-                _PresetRow(model: draft.model),
-                const SizedBox(height: 4),
-                Text(
-                  l10nNow.promptPresetsHelp,
-                  style: context.texts.labelSmall!.copyWith(
-                    color: scheme.outline,
-                  ),
+              _SectionLabel('提示词预设'),
+              const SizedBox(height: 10),
+              _PresetRow(model: draft.model, medium: draft.isNaiMedium),
+              const SizedBox(height: 4),
+              Text(
+                l10nNow.promptPresetsHelp,
+                style: context.texts.labelSmall!.copyWith(
+                  color: scheme.outline,
                 ),
-                const SizedBox(height: 18),
-                Divider(
-                  color: scheme.outlineVariant.withValues(alpha: .5),
-                  height: 1,
-                ),
-                const SizedBox(height: 14),
-              ],
+              ),
+              const SizedBox(height: 18),
+              Divider(
+                color: scheme.outlineVariant.withValues(alpha: .5),
+                height: 1,
+              ),
+              const SizedBox(height: 14),
               _SectionLabel('采样'),
               const SizedBox(height: 10),
               if (isAnima) ...[
@@ -718,7 +717,8 @@ class _SelectTile extends StatelessWidget {
 /// 预设切换行:下拉单选即时生效(自定义多了 chip 行放不下,用户定稿下拉)
 /// + 尾部「管理」进独立管理页。
 class _PresetRow extends ConsumerWidget {
-  const _PresetRow({required this.model});
+  const _PresetRow({required this.model, required this.medium});
+  final bool medium;
 
   /// 当前(草稿里的)模型 —— 内置档按系列过滤要用。
   final String model;
@@ -743,44 +743,48 @@ class _PresetRow extends ConsumerWidget {
         Expanded(
           // DropdownButton 受控 value(FormField 版的 value 已弃用且替代品
           // 不响应外部变化):管理页改名/删除回落后,返回时显示自动跟随。
-          child: InputDecorator(
-            decoration: InputDecoration(
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 6,
-              ),
-            ),
-            child: DropdownButton<String>(
-              value: activeId,
-              isExpanded: true,
-              isDense: true,
-              underline: const SizedBox.shrink(),
-              borderRadius: BorderRadius.circular(12),
-              style: context.texts.bodyMedium!.copyWith(
-                color: scheme.onSurface,
-              ),
-              items: [
-                for (final p in visible)
-                  DropdownMenuItem(
-                    value: p.id,
-                    child: Text(
-                      presetDisplayName(context.l10n, p),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+          child: providerOfModel(model) == GenProvider.nai
+              ? OfficialPresetPicker(model: model, medium: medium)
+              : InputDecorator(
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
                     ),
                   ),
-              ],
-              onChanged: (id) {
-                if (id == null) return;
-                Haptics.selection();
-                ref.read(promptPresetsProvider.notifier).setActive(id);
-              },
-            ),
-          ),
+                  child: DropdownButton<String>(
+                    value: visible.any((p) => p.id == activeId)
+                        ? activeId
+                        : 'none',
+                    isExpanded: true,
+                    isDense: true,
+                    underline: const SizedBox.shrink(),
+                    borderRadius: BorderRadius.circular(12),
+                    style: context.texts.bodyMedium!.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                    items: [
+                      for (final p in visible)
+                        DropdownMenuItem(
+                          value: p.id,
+                          child: Text(
+                            presetDisplayName(context.l10n, p),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (id) {
+                      if (id == null) return;
+                      Haptics.selection();
+                      ref.read(promptPresetsProvider.notifier).setActive(id);
+                    },
+                  ),
+                ),
         ),
         const SizedBox(width: 6),
         IconButton(

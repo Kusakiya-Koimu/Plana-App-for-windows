@@ -13468,6 +13468,54 @@ abstract class AppLocalizations {
   /// **'清理历史重绘原图与蒙版'**
   String get desktopCleanUpOriginalInpaintImagesAndMasks;
 
+  /// No description provided for @worksDirectory.
+  ///
+  /// In zh, this message translates to:
+  /// **'作品文件夹'**
+  String get worksDirectory;
+
+  /// No description provided for @appDataAndCacheHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅统计 Plana 的应用数据和缓存。'**
+  String get appDataAndCacheHint;
+
+  /// No description provided for @officialPositivePreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方正面预设'**
+  String get officialPositivePreset;
+
+  /// No description provided for @officialNegativePreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方负面预设'**
+  String get officialNegativePreset;
+
+  /// No description provided for @presetHumanFocus.
+  ///
+  /// In zh, this message translates to:
+  /// **'人物专注'**
+  String get presetHumanFocus;
+
+  /// No description provided for @presetFurryFocus.
+  ///
+  /// In zh, this message translates to:
+  /// **'兽人专注'**
+  String get presetFurryFocus;
+
+  /// No description provided for @legacyAndCustomPresets.
+  ///
+  /// In zh, this message translates to:
+  /// **'旧版组合与自定义预设'**
+  String get legacyAndCustomPresets;
+
+  /// No description provided for @combinedPresetActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前使用组合预设'**
+  String get combinedPresetActive;
+
   /// No description provided for @desktopAppStorageUsage.
   ///
   /// In zh, this message translates to:

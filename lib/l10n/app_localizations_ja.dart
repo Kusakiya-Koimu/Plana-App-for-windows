@@ -7471,6 +7471,30 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopCleanUpOriginalInpaintImagesAndMasks => '清理历史重绘原图与蒙版';
 
   @override
+  String get worksDirectory => '作品フォルダー';
+
+  @override
+  String get appDataAndCacheHint => 'Plana のアプリデータとキャッシュの使用量です。';
+
+  @override
+  String get officialPositivePreset => '公式の正のプリセット';
+
+  @override
+  String get officialNegativePreset => '公式の負のプリセット';
+
+  @override
+  String get presetHumanFocus => '人物重視';
+
+  @override
+  String get presetFurryFocus => 'ケモノ重視';
+
+  @override
+  String get legacyAndCustomPresets => '従来の組み合わせとカスタムプリセット';
+
+  @override
+  String get combinedPresetActive => '組み合わせプリセットを使用中';
+
+  @override
   String get desktopAppStorageUsage => '应用数据占用';
 
   @override

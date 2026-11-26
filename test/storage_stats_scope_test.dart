@@ -91,6 +91,10 @@ void main() {
 
   void expectConsistent(StorageReport report) {
     expect(
+      report.appBytes + (report['outputs']?.bytes ?? 0),
+      report.totalBytes,
+    );
+    expect(
       report.categories.fold<int>(0, (sum, category) => sum + category.bytes) +
           report.otherBytes,
       report.totalBytes,
@@ -119,6 +123,7 @@ void main() {
       final report = await windowsReport();
 
       expect(report.totalBytes, 90);
+      expect(report.appBytes, 67);
       expect(report.otherBytes, 7);
       expect(report['gallery']!.bytes, 13);
       expect(report['gallery']!.count, 1);

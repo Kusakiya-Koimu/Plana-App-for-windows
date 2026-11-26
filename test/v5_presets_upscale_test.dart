@@ -33,6 +33,48 @@ void main() {
 
   // ==================== 预设 × 模型系列 ====================
 
+  test('独立档位在直连、Bot 和图片回读中一致', () {
+    const model = 'NAI 5.0 Full';
+    const id = 'official/light/heavy';
+    final preset = resolvePromptPreset(id, _all, model)!;
+    final text = applyPromptPreset(preset, 'sunlit ocean', 'fog');
+    expect(
+      text.positive,
+      'sunlit ocean, very aesthetic, amazing quality, no text',
+    );
+    expect(text.negative, '${_p('v5-standard').negative}, fog');
+    final state = GenerateState.initial().copyWith(
+      prompt: text.positive,
+      negativePrompt: text.negative,
+      params: const GenParams(model: model),
+    );
+    final direct = buildNaiPayload(state, presetId: id).body;
+    final params = direct['parameters'] as Map;
+    final bot = buildBotParams(state, seed: 1, presetId: id);
+    expect(direct['input'], bot['positivePrompt']);
+    expect(params['negative_prompt'], bot['negativePrompt']);
+    expect(params['ucPreset'], 0);
+    expect(bot['ucPreset'], 0);
+    expect(bot['tagHintQt'], 3);
+    expect(bot['tagHintUcPreset'], 2);
+    final recovered = detectPromptPreset(
+      _all,
+      text.positive,
+      text.negative,
+      sourceModel: model,
+      hintQt: 3,
+      hintUcPreset: 2,
+    );
+    expect(recovered?.preset.id, id);
+    expect(recovered?.positive, 'sunlit ocean');
+    expect(recovered?.negative, 'fog');
+    expect(
+      remapPromptPresetId(id, _all, 'NAI 4.5 Full'),
+      'official/standard/heavy',
+    );
+    expect(remapPromptPresetId(id, _all, 'Anima'), 'none');
+  });
+
   group('内置档按系列分组', () {
     test('V5 只看到 v5 档,4.5 只看到 legacy 档', () {
       final v5 = promptPresetsForModel(_all, 'NAI 5.0 Full').map((p) => p.id);

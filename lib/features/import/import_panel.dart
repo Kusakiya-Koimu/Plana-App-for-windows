@@ -415,6 +415,7 @@ class _ImportImagePanelState extends ConsumerState<ImportImagePanel> {
       presets,
       _preparedPositive(m),
       _prep(m.negativePrompt),
+      sourceModel: _modelFromSource(m.source),
       hintQt: m.tagHintQt,
       hintUcPreset: m.tagHintUcPreset,
       naiMedium: naiSourceIsV5Medium(m.source),

@@ -8047,6 +8047,30 @@ class AppLocalizationsEn extends AppLocalizations {
       'Clean up original inpaint images and masks';
 
   @override
+  String get worksDirectory => 'Works folder';
+
+  @override
+  String get appDataAndCacheHint => 'Includes Plana app data and cache.';
+
+  @override
+  String get officialPositivePreset => 'Official positive preset';
+
+  @override
+  String get officialNegativePreset => 'Official negative preset';
+
+  @override
+  String get presetHumanFocus => 'Human focus';
+
+  @override
+  String get presetFurryFocus => 'Furry focus';
+
+  @override
+  String get legacyAndCustomPresets => 'Legacy and custom presets';
+
+  @override
+  String get combinedPresetActive => 'Combined preset active';
+
+  @override
   String get desktopAppStorageUsage => 'App storage usage';
 
   @override

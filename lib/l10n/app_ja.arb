@@ -1,4 +1,12 @@
 {
+  "worksDirectory": "作品フォルダー",
+  "appDataAndCacheHint": "Plana のアプリデータとキャッシュの使用量です。",
+  "officialPositivePreset": "公式の正のプリセット",
+  "officialNegativePreset": "公式の負のプリセット",
+  "presetHumanFocus": "人物重視",
+  "presetFurryFocus": "ケモノ重視",
+  "legacyAndCustomPresets": "従来の組み合わせとカスタムプリセット",
+  "combinedPresetActive": "組み合わせプリセットを使用中",
   "downloadWindowsPackage": "Windows 版をダウンロード",
   "preciseRefUsesHigh": "精密参照を使うため High に切り替えました。",
   "mediumPausesPreciseRefs": "Medium では精密参照を一時停止します。",

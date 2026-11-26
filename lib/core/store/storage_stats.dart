@@ -26,8 +26,9 @@ class StorageReport {
     required this.otherBytes,
   });
 
-  /// 应用数据总占用(支持目录 + 应用缓存 + 应用作品;不含安装包本体)。
+  /// All scanned files, including the separate works folder.
   final int totalBytes;
+  int get appBytes => totalBytes - (this['outputs']?.bytes ?? 0);
   final List<StorageCategory> categories;
 
   /// 未归类部分(debug 资产解压/系统杂项/零散配置)。

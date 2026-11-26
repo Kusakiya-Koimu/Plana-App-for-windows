@@ -14,6 +14,9 @@ import '../../core/theme/app_theme.dart';
 import '../../core/ui/image_drop.dart';
 import '../../core/ui/settings_scaffold.dart';
 import 'preset_file.dart';
+import 'generate_state.dart';
+import 'models.dart';
+import 'widgets/official_preset_picker.dart';
 import 'prompt_presets.dart';
 import 'widgets/common.dart';
 import '../../core/util/haptics.dart';
@@ -268,6 +271,7 @@ class _PromptPresetManagePageState
   Widget build(BuildContext context) {
     final scheme = context.scheme;
     final activeId = ref.watch(activePromptPresetIdProvider);
+    final params = ref.watch(generateProvider.select((s) => s.params));
     final s = ref.watch(promptPresetsProvider).value;
     final desktop = ref.watch(desktopModeProvider);
     final actions = <Widget>[
@@ -302,6 +306,19 @@ class _PromptPresetManagePageState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!widget.compact) const SettingsPageHeader(),
+                if (providerOfModel(params.model) == GenProvider.nai) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: OfficialPresetPicker(
+                      model: params.model,
+                      medium: params.isNaiMedium,
+                    ),
+                  ),
+                  Text(
+                    context.l10n.legacyAndCustomPresets,
+                    style: context.texts.titleSmall,
+                  ),
+                ],
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 2, 6, 12),
                   child: Text(

@@ -14,6 +14,7 @@ import '../inspiration/tag_models.dart';
 import 'canvas_state.dart';
 import 'generate_state.dart';
 import 'models.dart';
+import 'prompt_presets.dart';
 import 'widgets/common.dart' show confirmDialog, hintSnack;
 import '../../l10n/l10n.dart';
 
@@ -39,11 +40,12 @@ bool recipeFits(StyleRecipe r, String model) {
 }
 
 /// 从当前参数记下推荐参数:只取当前模型那一套。
-StyleRecipe recipeOf(GenParams p) {
+StyleRecipe recipeOf(GenParams p, {String? promptPresetId}) {
   final model = p.isNaiMedium ? 'v5-full-medium' : _artistModelIdOf(p.model);
   return switch (providerOfModel(p.model)) {
     GenProvider.nai => StyleRecipe(
       model: model,
+      promptPresetId: promptPresetId,
       steps: p.activeSteps,
       cfg: p.cfg,
       sampler: p.activeNaiSampler,
@@ -125,7 +127,20 @@ class StyleRecipeTable extends StatelessWidget {
     final r = recipe;
     final model = recipeModelName(r);
     final nai = providerOfModel(model) == GenProvider.nai;
+    final pair = r.promptPresetId == null
+        ? null
+        : OfficialPromptPair.parse(r.promptPresetId!)?.forModel(model);
     final cells = <(String, String)>[
+      if (pair != null) ...[
+        (
+          context.l10n.officialPositivePreset,
+          qualityTierName(context.l10n, pair.quality),
+        ),
+        (
+          context.l10n.officialNegativePreset,
+          negativeTierName(context.l10n, pair.negative),
+        ),
+      ],
       (context.l10n.steps, '${r.steps}'),
       ('CFG', _num(r.cfg)),
       (context.l10n.sampler, _samplerLabel(model, r.sampler)),
@@ -211,6 +226,20 @@ TagEntry? recipeToOffer(Iterable<TagEntry> entries, String model) {
     if (e.recipe case final r? when recipeFits(r, model)) return e;
   }
   return null;
+}
+
+/// 多选时按勾选顺序，以第一条带预设的画风为准。档位随画风一起写入画布。
+void applyStylePromptPreset(WidgetRef ref, Iterable<TagEntry> entries) {
+  if (providerOfModel(ref.read(generateProvider).params.model) !=
+      GenProvider.nai) {
+    return;
+  }
+  for (final entry in entries) {
+    if (entry.stylePromptPresetId case final id?) {
+      ref.read(generateProvider.notifier).setPromptPreset(id);
+      return;
+    }
+  }
 }
 
 /// 导入画风之后调:有对得上当前模型的推荐参数,就弹窗问套不套(点「套用」

@@ -520,6 +520,7 @@ class _InspirationPageState extends ConsumerState<InspirationPage>
   Future<void> _afterConfirm(List<TagEntry> used, String message) async {
     // 写进的是此刻的当前画布,提示条里的「套用」也按它回写
     final canvasId = ref.read(canvasWorkspaceProvider).activeId;
+    if (_cat == TagCategory.artist) applyStylePromptPreset(ref, used);
     final libraryIds = [
       for (final e in used)
         if (!e.id.startsWith('ext:')) e.id,

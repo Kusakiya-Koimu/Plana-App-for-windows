@@ -7468,6 +7468,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopCleanUpOriginalInpaintImagesAndMasks => '清理历史重绘原图与蒙版';
 
   @override
+  String get worksDirectory => '作品文件夹';
+
+  @override
+  String get appDataAndCacheHint => '仅统计 Plana 的应用数据和缓存。';
+
+  @override
+  String get officialPositivePreset => '官方正面预设';
+
+  @override
+  String get officialNegativePreset => '官方负面预设';
+
+  @override
+  String get presetHumanFocus => '人物专注';
+
+  @override
+  String get presetFurryFocus => '兽人专注';
+
+  @override
+  String get legacyAndCustomPresets => '旧版组合与自定义预设';
+
+  @override
+  String get combinedPresetActive => '当前使用组合预设';
+
+  @override
   String get desktopAppStorageUsage => '应用数据占用';
 
   @override

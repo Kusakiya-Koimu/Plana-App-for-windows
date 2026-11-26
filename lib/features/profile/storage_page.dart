@@ -421,15 +421,14 @@ class _TotalCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      fmtBytes(report.totalBytes),
+                      fmtBytes(report.appBytes),
                       style: context.texts.headlineSmall!.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      l10nNow
-                          .desktopIncludesPlanaDataCacheAndAutomaticallySavedImages,
+                      l10nNow.appDataAndCacheHint,
                       style: context.texts.bodySmall!.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -442,20 +441,13 @@ class _TotalCard extends StatelessWidget {
                         if (report['history'] case final history?
                             when history.bytes > 0)
                           Text(
-                            '生图历史 ${fmtBytes(history.bytes)}',
-                            style: context.texts.labelSmall!.copyWith(
-                              color: scheme.outline,
-                            ),
-                          ),
-                        if (report['outputs'] case final outputs?)
-                          Text(
-                            '自动保存作品 ${fmtBytes(outputs.bytes)}',
+                            '${context.l10n.generationHistory} ${fmtBytes(history.bytes)}',
                             style: context.texts.labelSmall!.copyWith(
                               color: scheme.outline,
                             ),
                           ),
                         Text(
-                          '其他 ${fmtBytes(report.otherBytes)}',
+                          context.l10n.otherSize(fmtBytes(report.otherBytes)),
                           style: context.texts.labelSmall!.copyWith(
                             color: scheme.outline,
                           ),
@@ -474,6 +466,17 @@ class _TotalCard extends StatelessWidget {
             ],
           ),
         ),
+        if (report['outputs'] case final outputs?) ...[
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(context.l10n.worksDirectory),
+            trailing: Text(
+              fmtBytes(outputs.bytes),
+              style: context.texts.titleMedium,
+            ),
+          ),
+        ],
       ],
     );
   }
