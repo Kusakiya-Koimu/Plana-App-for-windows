@@ -33,6 +33,7 @@ import '../../../core/store/app_stores.dart';
 import '../../../core/util/haptics.dart';
 import '../../../core/util/image_ops.dart';
 import '../gallery_state.dart';
+import 'gallery_output_folder_button.dart';
 import '../models.dart';
 import '../save_pipeline.dart';
 import '../phone_gallery_save.dart';
@@ -771,7 +772,7 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Tooltip(
-                          message: l10nNow.desktopSaveToTheSelectedFolderRightClickOr,
+                          message: widget.result?.isHistoryEntry == true ? '保存到图库；右键或长按打开导出设置' : l10nNow.desktopSaveToTheSelectedFolderRightClickOr,
                           child: GestureDetector(
                             onSecondaryTap: canAct
                                 ? () => _openSaveSheet(context, ref)
@@ -794,7 +795,9 @@ class _ActionRailState extends ConsumerState<ResultActions> {
                             ),
                           ),
                         ),
-                        Tooltip(
+                        if (widget.result?.isHistoryEntry == true)
+                          GalleryOutputFolderButton(canvasStyle: capsuleStyle)
+                        else Tooltip(
                           message: directory == null
                               ? '选择保存文件夹'
                               : '保存到：$directory\n点击更换文件夹',
@@ -938,6 +941,19 @@ class _ActionRailState extends ConsumerState<ResultActions> {
     setState(() => _saving = true);
     final image = result;
     try {
+      if (image.isHistoryEntry) {
+        await ref.read(galleryProvider.notifier).saveHistoryToLibrary(image.id);
+        if (context.mounted) hintSnack(context, '已保存到图库', icon: Icons.check_circle_outline);
+        return;
+      }
+      final original = ref.read(appStoresProvider).gallery.publicOriginal(image.id);
+      if (original != null) {
+        if (!await original.exists()) throw StateError('找不到图库原图 ${original.path}');
+        if (context.mounted) {
+          hintSnack(context, '已保存到 ${original.path}', icon: Icons.check_circle_outline);
+        }
+        return;
+      }
       final directory =
           ref.read(desktopSaveDirectoryProvider) ?? await _chooseDirectory();
       if (!context.mounted || directory == null) return;

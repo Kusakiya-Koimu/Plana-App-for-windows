@@ -10,6 +10,8 @@ import '../../desktop/desktop_library_state.dart';
 import '../../../core/store/ui_prefs.dart';
 import '../../generate/generation_controller.dart';
 import '../gallery_state.dart';
+import '../desktop_image_save.dart' show desktopAutoSaveProvider;
+import '../models.dart';
 import 'album_models.dart';
 import 'album_summary.dart';
 
@@ -17,10 +19,17 @@ final albumsProvider = NotifierProvider<AlbumsNotifier, AlbumsData>(
   AlbumsNotifier.new,
 );
 
+final libraryImagesProvider = Provider<List<ResultImage>>((ref) {
+  final images = ref.watch(galleryProvider.select((state) => state.results));
+  return images.where((image) => !image.isHistoryEntry).toList(growable: false);
+});
+
 final albumSummariesProvider = Provider<Map<String?, AlbumSummary>>((ref) {
   final albums = ref.watch(albumsProvider);
-  final images = ref.watch(galleryProvider.select((state) => state.results));
-  final trash = ref.watch(galleryProvider.select((state) => state.trash));
+  final images = ref.watch(libraryImagesProvider);
+  final trash = ref.watch(
+    galleryProvider.select((state) => state.libraryTrash),
+  );
   return Map.unmodifiable({
     ...summarizeAlbums(albums, images),
     favoritesId: (
@@ -59,18 +68,58 @@ final gallerySaveTargetProvider = Provider<GallerySaveTarget>((ref) {
 });
 
 /// 全量结果留在 galleryProvider；这里只派生浏览集合。
-final galleryViewProvider = Provider<GalleryState>((ref) {
+GalleryState _historyView(Ref ref) {
+  final all = ref.watch(galleryProvider);
+  final images = all.results
+      .where((image) => image.isHistoryEntry)
+      .toList(growable: false);
+  final selected = all.selected;
+  final historyId = selected?.savedFromHistory ?? selected?.id;
+  return GalleryState(
+    results: images,
+    selectedId: images.any((r) => r.id == historyId)
+        ? historyId
+        : images.firstOrNull?.id,
+  );
+}
+
+final generationHistoryViewProvider = Provider<GalleryState>(
+  (ref) => ref.watch(desktopModeProvider) ? _historyView(ref) : _albumView(ref),
+);
+
+/// The desktop canvas and its strip always browse the same collection.
+/// Read the source providers directly so a tab resuming during layout does
+/// not synchronously invalidate a second, paused view provider.
+final creationFilmViewProvider = Provider<GalleryState>((ref) {
+  if (!ref.watch(desktopModeProvider) || ref.watch(desktopAutoSaveProvider)) {
+    return _albumView(ref);
+  }
+  return _historyView(ref);
+});
+
+final galleryViewProvider = Provider<GalleryState>(_albumView);
+
+GalleryState _albumView(Ref ref) {
   final all = ref.watch(galleryProvider);
   final scope = ref.watch(galleryBrowseAlbumProvider);
   final albums = ref.watch(albumsProvider);
-  final images = scope == null
-      ? all.results
-      : all.results.where((r) => albums.contains(scope, r.id)).toList();
-  final id = images.any((r) => r.id == all.selectedId)
-      ? all.selectedId
-      : images.firstOrNull?.id;
+  final images = all.results
+      .where((r) => !r.isHistoryEntry && albums.contains(scope, r.id))
+      .toList(growable: false);
+  // Older desktop selections may point to the history entry for a saved work.
+  final selected = all.selectedId;
+  final id =
+      images
+          .where(
+            (r) =>
+                r.id == selected ||
+                (selected != null && r.savedFromHistory == selected),
+          )
+          .firstOrNull
+          ?.id ??
+      images.firstOrNull?.id;
   return GalleryState(results: images, selectedId: id);
-});
+}
 
 final albumCoverProvider = FutureProvider.autoDispose
     .family<Uint8List?, String>(

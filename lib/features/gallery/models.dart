@@ -81,6 +81,7 @@ class ResultImage {
     this.inpaintFrom,
     this.inpaintHistoryCleared = false,
     this.favorite = false,
+    this.savedFromHistory,
     bool? hasInput,
   }) : hasInput = hasInput ?? input != null;
 
@@ -96,6 +97,10 @@ class ResultImage {
   final String? inpaintFrom;
   final bool inpaintHistoryCleared;
   final bool favorite;
+  final String? savedFromHistory;
+
+  static bool isHistoryId(String id) => id.startsWith('history_');
+  bool get isHistoryEntry => isHistoryId(id);
 
   /// 旧索引没有 inpaintFrom，仍可根据标记懒读已保存的重绘快照。
   bool get hasInpaintComparison =>
@@ -144,6 +149,7 @@ class ResultImage {
           inpaintFrom: inpaintFrom,
           inpaintHistoryCleared: inpaintHistoryCleared,
           favorite: favorite,
+          savedFromHistory: savedFromHistory,
           hasInput: hasInput,
           operation: operation,
         );
@@ -161,6 +167,7 @@ class ResultImage {
     inpaintFrom: inpaintFrom,
     inpaintHistoryCleared: inpaintHistoryCleared,
     favorite: favorite,
+    savedFromHistory: savedFromHistory,
     bytes: bytes,
     input: input,
     hasInput: hasInput,
@@ -180,6 +187,7 @@ class ResultImage {
     hasInput: hasInput,
     inpaintHistoryCleared: true,
     favorite: favorite,
+    savedFromHistory: savedFromHistory,
   );
 
   ResultImage withFavorite(bool value) => ResultImage(
@@ -196,6 +204,7 @@ class ResultImage {
     inpaintFrom: inpaintFrom,
     inpaintHistoryCleared: inpaintHistoryCleared,
     favorite: value,
+    savedFromHistory: savedFromHistory,
     operation: operation,
   );
 }

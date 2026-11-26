@@ -2,6 +2,9 @@ import '../../core/ui/theme_swatches.dart';
 import '../../core/ui/settings_scaffold.dart';
 import '../../l10n/l10n.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../core/store/storage_settings.dart';
+import '../gallery/desktop_image_save.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -238,6 +241,17 @@ class AppearancePage extends ConsumerWidget {
             SettingsLabel(context.l10n.gallery),
             SettingsCard(
               children: [
+                _SwitchRow(
+                  key: const ValueKey('gallery-auto-save'),
+                  icon: Icons.add_photo_alternate_outlined,
+                  title: context.l10n.autoSaveToWorksFolder,
+                  subtitle: context.l10n.autoSaveToWorksFolderHint,
+                  value: ref.watch(desktopAutoSaveProvider),
+                  onChanged: ref
+                      .read(desktopAutoSaveProvider.notifier)
+                      .setEnabled,
+                ),
+                const _HistoryLimitRow(),
                 LayoutBuilder(
                   builder: (context, bounds) {
                     final choices = SegmentedButton<GalleryDragFeel>(
@@ -299,22 +313,34 @@ class AppearancePage extends ConsumerWidget {
                     (settings) => settings.copyWith(inspirationRowSnap: value),
                   ),
                 ),
-                LayoutBuilder(builder: (context, bounds) => _AppearanceRow(
-                  icon: Icons.sell_outlined,
-                  title: context.l10n.inspirationTagMatch,
-                  subtitle: context.l10n.inspirationTagMatchHint,
-                  controlBelow: bounds.maxWidth < 440 * MediaQuery.textScalerOf(context).scale(14) / 14,
-                  control: SegmentedButton<bool>(
-                    key: const ValueKey('appearance-tag-match'),
-                    showSelectedIcon: false,
-                    segments: [
-                      ButtonSegment(value: false, label: Text(context.l10n.tagIntersection)),
-                      ButtonSegment(value: true, label: Text(context.l10n.tagUnion)),
-                    ],
-                    selected: {ts.inspirationMatchAnyTag},
-                    onSelectionChanged: (v) => notifier.patch((s) => s.copyWith(inspirationMatchAnyTag: v.single)),
+                LayoutBuilder(
+                  builder: (context, bounds) => _AppearanceRow(
+                    icon: Icons.sell_outlined,
+                    title: context.l10n.inspirationTagMatch,
+                    subtitle: context.l10n.inspirationTagMatchHint,
+                    controlBelow:
+                        bounds.maxWidth <
+                        440 * MediaQuery.textScalerOf(context).scale(14) / 14,
+                    control: SegmentedButton<bool>(
+                      key: const ValueKey('appearance-tag-match'),
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(
+                          value: false,
+                          label: Text(context.l10n.tagIntersection),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          label: Text(context.l10n.tagUnion),
+                        ),
+                      ],
+                      selected: {ts.inspirationMatchAnyTag},
+                      onSelectionChanged: (v) => notifier.patch(
+                        (s) => s.copyWith(inspirationMatchAnyTag: v.single),
+                      ),
+                    ),
                   ),
-                )),
+                ),
                 SettingsRowTextTheme(
                   child: ListTile(
                     key: const ValueKey('appearance-public-blocklist'),
@@ -322,8 +348,8 @@ class AppearancePage extends ConsumerWidget {
                     title: Text(context.l10n.publicLibraryBlocklist),
                     subtitle: Text(context.l10n.publicLibraryBlocklistHint),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context, rootNavigator: true)
-                        .push<void>(
+                    onTap: () =>
+                        Navigator.of(context, rootNavigator: true).push<void>(
                           MaterialPageRoute(
                             builder: (_) => const InspirationPage.blocklist(),
                           ),
@@ -402,6 +428,74 @@ class _LanguageRow extends StatelessWidget {
           ],
         );
         if (context.mounted && picked != null) onChanged(picked);
+      },
+    );
+  }
+}
+
+class _HistoryLimitRow extends ConsumerWidget {
+  const _HistoryLimitRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final limit =
+        ref.watch(storageSettingsProvider).value?.historyCap ??
+        StorageSettings.defaultHistoryCap;
+    return SettingsRow(
+      key: const ValueKey('gallery-history-limit'),
+      icon: Icons.history_rounded,
+      title: context.l10n.generationHistoryLimit,
+      value: '$limit ${context.l10n.unitImages}',
+      onTap: () async {
+        var draft = limit.toString();
+        final chosen = await showDialog<int>(
+          context: context,
+          builder: (dialog) => StatefulBuilder(
+            builder: (context, update) {
+              int? current() => int.tryParse(draft);
+              final valid = (current() ?? 0) > 0;
+              void submit() {
+                final count = current();
+                if (count != null && count > 0) Navigator.pop(dialog, count);
+              }
+
+              return AlertDialog(
+                title: Text(context.l10n.generationHistoryLimit),
+                content: TextFormField(
+                  initialValue: limit.toString(),
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  decoration: InputDecoration(
+                    suffixText: context.l10n.unitImages,
+                    helperText: context.l10n.generationHistoryLimitHint,
+                    helperMaxLines: 3,
+                  ),
+                  onChanged: (value) => update(() => draft = value),
+                  onFieldSubmitted: (_) => submit(),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: Text(context.l10n.cancel),
+                  ),
+                  FilledButton(
+                    onPressed: valid ? submit : null,
+                    child: Text(context.l10n.ok),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+        if (chosen != null && context.mounted) {
+          await ref
+              .read(storageSettingsProvider.notifier)
+              .patch((s) => s.copyWith(historyCap: chosen));
+        }
       },
     );
   }

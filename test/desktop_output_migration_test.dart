@@ -93,6 +93,36 @@ void main() {
   }
 
   test(
+    'date-numbered works migrate without replacing an existing numbered PNG',
+    () async {
+      final original = result('gen4');
+      final work = ResultImage(
+        id: original.id,
+        savedFromHistory: 'history_3',
+        width: original.width,
+        height: original.height,
+        seed: original.seed,
+        bytes: original.bytes,
+        createdAt: original.createdAt,
+      );
+      final source = await old.save(work);
+      expect(p.basename(source.path), '2026-10-03_0001.png');
+      final folder = current.folderFor(null, DateTime(2026, 10, 3));
+      await folder.create(recursive: true);
+      final foreign = File(p.join(folder.path, p.basename(source.path)));
+      await foreign.writeAsBytes([99]);
+      final report = await current.migrateLegacy();
+      expect(report.migrated, 1);
+      expect(await source.exists(), isFalse);
+      final migrated = File(p.join(folder.path, '2026-10-03_0001_1.png'));
+      expect(await migrated.readAsBytes(), work.bytes);
+      expect(await current.deleteResults([work]), {work.id});
+      expect(await migrated.exists(), isFalse);
+      expect(await foreign.readAsBytes(), [99]);
+    },
+  );
+
+  test(
     'portable output follows executable and opening creates no empty directory',
     () async {
       expect(
@@ -483,6 +513,49 @@ void main() {
         );
         expect(await current.root.exists(), isFalse);
         await application.gallery.idle;
+      } finally {
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      }
+    },
+  );
+
+  test(
+    'an explicit archive saves new works in place and leaves old works alone',
+    () async {
+      if (!Platform.isWindows) return;
+      final archive = Directory(p.join(fixture.path, 'Art collections', '作品集'));
+      await support.create(recursive: true);
+      await File(
+        p.join(support.path, 'settings.json'),
+      ).writeAsString(jsonEncode({'desktop_output_directory': archive.path}));
+      final previous = await current.save(result('previous'));
+      await registerDesktopWorksRoot(support, current.root);
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'getApplicationSupportDirectory'
+            ? support.path
+            : null,
+      );
+      try {
+        final app = await AppStores.open(
+          executablePath: p.join(program.path, 'Plana.exe'),
+        );
+        final output = app.desktopOutput;
+        expect(output.root.path, archive.path);
+        expect(output.legacyRoots, isEmpty);
+        expect((await output.migrateLegacy()).migrated, 0);
+        final saved = await output.save(result('new'));
+        expect(
+          p.normalize(saved.parent.path),
+          p.join(archive.path, '2026-10-03'),
+        );
+        expect(await saved.readAsBytes(), [1, 2, 3]);
+        expect(await sidecar(saved).exists(), isTrue);
+        expect(await previous.exists(), isTrue);
+        final registered = await readDesktopWorksRoots(support);
+        expect(registered.map((r) => r.path), [current.root.path]);
+        await app.flushForExit();
       } finally {
         binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
       }

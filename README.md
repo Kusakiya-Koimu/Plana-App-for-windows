@@ -17,6 +17,15 @@
 
 </div>
 
+## 此分支的图库与生图历史
+
+在「设置 → 外观 → 图库」里可以切换「自动保存到图库」。
+
+- 开启（默认）时，新图直接保存到开始生图时选定的图库。等待出图时也可以切换图库浏览，创作页底栏会显示当前图库的作品。
+- 关闭时，底栏显示应用内的生图历史，默认保留最近 200 张，上限可调。点击「保存」会将原图写入此刻选定的图库。
+
+Windows 便携版默认使用程序旁的 `output` 目录。已有作品目录的用户可以关闭应用，在应用数据目录的 `settings.json` 中将 `desktop_output_directory` 设为自己的绝对路径，再重新打开。图库直接使用保存的原图。下方的 Windows 安装包链接指向上游发行版，本节功能可从此分支源码构建。
+
 ## 项目状态
 
 本项目基于 [Plana App](https://github.com/mc5024/Plana-App) 开发 Windows 桌面适配，并选择性同步 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop) 的桌面功能与修复。

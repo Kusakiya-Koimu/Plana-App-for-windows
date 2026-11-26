@@ -12,6 +12,8 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/prefs_store.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/gallery/desktop_image_save.dart';
+import 'package:plana_app/features/gallery/albums/album_models.dart';
+import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/gallery/save_settings.dart';
 import 'package:plana_app/features/gallery/widgets/result_canvas.dart';
@@ -29,6 +31,22 @@ class _FolderPicker extends FilePicker {
   }) async {
     calls++;
     return directory;
+  }
+}
+
+class _RecordingGallery extends GalleryNotifier {
+  String? savedId;
+
+  @override
+  GalleryState build() => const GalleryState(results: [], selectedId: null);
+
+  @override
+  Future<String> saveHistoryToLibrary(
+    String id, {
+    GallerySaveTarget? target,
+  }) async {
+    savedId = id;
+    return 'saved-image';
   }
 }
 
@@ -181,6 +199,39 @@ void main() {
     expect(done(), isTrue);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'Save on a history image archives it without opening a folder picker',
+    (tester) async {
+      final gallery = _RecordingGallery();
+      container.dispose();
+      container = ProviderContainer(
+        overrides: [
+          appStoresProvider.overrideWithValue(stores),
+          galleryProvider.overrideWith(() => gallery),
+        ],
+      );
+      result = ResultImage(
+        id: 'history_1',
+        width: 32,
+        height: 48,
+        seed: 123,
+        bytes: result.bytes,
+      );
+      await mount(tester);
+      final folder = key('desktop-gallery-folder');
+      final copy = key('canvas-copy-image');
+      expect(tester.getSize(folder).height, tester.getSize(copy).height);
+      expect(
+        tester.widget<TextButton>(folder).style,
+        tester.widget<TextButton>(copy).style,
+      );
+      await tester.tap(key('canvas-save'));
+      await tester.pumpAndSettle();
+      expect(picker.calls, 0);
+      expect(gallery.savedId, result.id);
+    },
+  );
 
   testWidgets(
     'top and bottom actions fit the minimum canvas width; a remembered folder saves without another picker',

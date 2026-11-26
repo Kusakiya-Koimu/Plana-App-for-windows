@@ -10,6 +10,7 @@ import 'package:crypto/crypto.dart';
 
 import '../../core/store/atomic_file.dart';
 import '../../core/store/blob_store.dart';
+import '../../core/store/desktop_output_store.dart';
 import '../../core/util/image_ops.dart';
 import '../../core/util/webp_to_png.dart' show isWebp;
 import '../generate/models.dart' show GenerateState, imageSizeOf;
@@ -50,10 +51,9 @@ typedef GallerySearchMeta = ({
   List<String> folds,
 });
 
-/// 图库持久化(`<support>/gallery/`):每张结果 `images/<id>.png` 原图 +
-/// `thumbs/<id>.jpg|png` 缩略图 + `inputs/<id>.json` 参数快照(参考图外置
-/// blob 仓),旁挂 index.json(顺序/选中/发号器)。启动只读索引,像素
-/// 按需懒读——重启不丢图,也不把整库塞回内存。
+/// Desktop works reference the original in their chosen works folder.
+/// Unsaved history keeps its original in history/. The app stores thumbnails,
+/// generation settings and the catalog separately and reads pixels on demand.
 class GalleryStore {
   GalleryStore(this._blobs, Directory supportRoot)
     : _root = Directory('${supportRoot.path}/gallery');
@@ -64,30 +64,59 @@ class GalleryStore {
   Directory get _imagesDir => Directory('${_root.path}/images');
   Directory get _thumbsDir => Directory('${_root.path}/thumbs');
   Directory get _inputsDir => Directory('${_root.path}/inputs');
+  late final Directory historyDirectory = Directory('${_root.path}/history');
+  Directory get _historyThumbs => Directory('${historyDirectory.path}/thumbs');
+  Directory get _historyInputsDir =>
+      Directory('${historyDirectory.path}/inputs');
+
+  File _asset(
+    String id,
+    String extension,
+    Directory works,
+    Directory history,
+  ) => File(
+    '${ResultImage.isHistoryId(id) ? history.path : works.path}/$id.$extension',
+  );
+
   File get _indexFile => File('${_root.path}/index.json');
 
+  File get _pathsFile => File('${_root.path}/original-paths.json');
+  Map<String, String> _publicOriginals = {};
+
+  Future<void> _commitOriginalPaths(Map<String, String> paths) async {
+    await writeStringAtomic(_pathsFile, jsonEncode(paths));
+    _publicOriginals = paths;
+  }
+
+  File? publicOriginal(String id) {
+    final path = _publicOriginals[id];
+    return path == null ? null : File(path);
+  }
+
   File imageFileForPreview(String id) {
+    if (publicOriginal(id) case final file?) return file;
     final png = _imageFile(id);
     if (png.existsSync()) return png;
     final webp = _imageWebp(id);
     return webp.existsSync() ? webp : png;
   }
 
-  File _imageFile(String id) => File('${_imagesDir.path}/$id.png');
-  File _imageWebp(String id) => File('${_imagesDir.path}/$id.webp');
+  File _imageFile(String id) => _asset(id, 'png', _imagesDir, historyDirectory);
+  File _imageWebp(String id) =>
+      _asset(id, 'webp', _imagesDir, historyDirectory);
 
   /// 盘上那张原图(PNG 优先);都没有给 null。
   Future<File?> _existingImage(String id) async {
-    for (final f in [_imageFile(id), _imageWebp(id)]) {
-      if (await f.exists()) return f;
-    }
-    return null;
+    final file = imageFileForPreview(id);
+    return await file.exists() ? file : null;
   }
 
-  File _thumbPng(String id) => File('${_thumbsDir.path}/$id.png');
-  File _thumbJpg(String id) => File('${_thumbsDir.path}/$id.jpg');
-  File _thumbSourceFile(String id) => File('${_thumbsDir.path}/$id.json');
-  File _inputFile(String id) => File('${_inputsDir.path}/$id.json');
+  File _thumbPng(String id) => _asset(id, 'png', _thumbsDir, _historyThumbs);
+  File _thumbJpg(String id) => _asset(id, 'jpg', _thumbsDir, _historyThumbs);
+  File _thumbSourceFile(String id) =>
+      _asset(id, 'json', _thumbsDir, _historyThumbs);
+  File _inputFile(String id) =>
+      _asset(id, 'json', _inputsDir, _historyInputsDir);
 
   /// 重绘产物要继承的源图 id:发起重绘时置,落新图时**消费一次**后清空。
   /// 「只继承一次」的语义就落在这里 —— 此后两张图的蒙版各自独立编辑保存。
@@ -103,13 +132,16 @@ class GalleryStore {
   final _thumbLanes = List.generate(3, (_) => Future<void>.value());
   int _nextThumbLane = 0;
 
-  static final _seqRe = RegExp(r'^gen(\d+)$');
+  static final _seqRe = RegExp(r'^(?:gen|history_)(\d+)$');
 
   Future<void> load() async {
+    await _prepareAssetDirectories();
+    if (await _pathsFile.exists()) {
+      final paths =
+          jsonDecode(await _pathsFile.readAsString()) as Map<String, dynamic>;
+      _publicOriginals = Map<String, String>.from(paths);
+    }
     try {
-      await _imagesDir.create(recursive: true);
-      await _thumbsDir.create(recursive: true);
-      await _inputsDir.create(recursive: true);
       if (!await _indexFile.exists()) {
         await _rebuildFromDisk(); // 索引缺失但图还在(如首次升级/被误删)
         return;
@@ -167,6 +199,67 @@ class GalleryStore {
     }
   }
 
+  Future<void> _prepareAssetDirectories() async {
+    await _root.create(recursive: true);
+    // The previous release put history beside the resolved gallery junction.
+    final galleryOnDisk = Directory(await _root.resolveSymbolicLinks());
+    final oldRoot = Directory('${galleryOnDisk.parent.path}/生图历史');
+    final hasOldHistory = await oldRoot.exists();
+    for (final (works, history, old) in [
+      (_thumbsDir, _historyThumbs, Directory('${oldRoot.path}/thumbs')),
+      (_inputsDir, _historyInputsDir, Directory('${oldRoot.path}/inputs')),
+      (_imagesDir, historyDirectory, oldRoot),
+    ]) {
+      await works.create(recursive: true);
+      await history.create(recursive: true);
+      await _moveHistoryFiles(works, history);
+      if (hasOldHistory && await old.exists()) {
+        await _moveHistoryFiles(old, history);
+        if (await old.list(followLinks: false).isEmpty) await old.delete();
+      }
+    }
+    await recoverPendingWrites(historyDirectory);
+  }
+
+  Future<void> _moveHistoryFiles(Directory from, Directory to) async {
+    await for (final file in from.list(followLinks: false)) {
+      if (file is! File) continue;
+      final name = file.uri.pathSegments.last;
+      if (!ResultImage.isHistoryId(name)) continue;
+      final destination = File('${to.path}/$name');
+      if (!await destination.exists()) await file.rename(destination.path);
+    }
+  }
+
+  Stream<File> _filesIn(Directory works, Directory history) async* {
+    for (final directory in [works, history]) {
+      if (!await directory.exists()) continue;
+      await for (final file in directory.list(followLinks: false)) {
+        if (file is File &&
+            ResultImage.isHistoryId(file.uri.pathSegments.last) ==
+                (directory == history)) {
+          yield file;
+        }
+      }
+    }
+  }
+
+  Stream<(String, File)> get _originals async* {
+    for (final entry in _publicOriginals.entries) {
+      yield (entry.key, File(entry.value));
+    }
+    await for (final file in _filesIn(_imagesDir, historyDirectory)) {
+      if (!file.path.endsWith('.png') && !file.path.endsWith('.webp')) continue;
+      final id = _idOf(file);
+      if (!_publicOriginals.containsKey(id)) yield (id, file);
+    }
+  }
+
+  Stream<File> get _inputFiles => _filesIn(
+    _inputsDir,
+    _historyInputsDir,
+  ).where((f) => f.path.endsWith('.json'));
+
   static int _number(Object? value, [int fallback = 0]) =>
       value is num && value.isFinite ? value.toInt() : fallback;
 
@@ -196,6 +289,7 @@ class GalleryStore {
       inpaintFrom: _validId(raw['inpaintFrom']),
       inpaintHistoryCleared: raw['inpaintHistoryCleared'] == true,
       favorite: raw['favorite'] == true,
+      savedFromHistory: _validId(raw['savedFromHistory']),
       hasInput: raw['hasInput'] == true,
       operation: ImageOperation.fromJson(raw['operation']),
     );
@@ -212,6 +306,7 @@ class GalleryStore {
     if (r.inpaintFrom != null) 'inpaintFrom': r.inpaintFrom,
     if (r.inpaintHistoryCleared) 'inpaintHistoryCleared': true,
     if (r.favorite) 'favorite': true,
+    if (r.savedFromHistory != null) 'savedFromHistory': r.savedFromHistory,
     'hasInput': r.hasInput,
     if (r.operation != null) 'operation': r.operation!.toJson(),
   };
@@ -223,12 +318,7 @@ class GalleryStore {
       for (final t in initialTrash) t.image.id,
     };
     final extra = <ResultImage>[];
-    await for (final entry in _imagesDir.list()) {
-      if (entry is! File ||
-          !(entry.path.endsWith('.png') || entry.path.endsWith('.webp'))) {
-        continue;
-      }
-      final id = _idOf(entry);
+    await for (final (id, entry) in _originals) {
       final match = _seqRe.firstMatch(id);
       if (match != null) {
         final next = int.parse(match[1]!) + 1;
@@ -298,21 +388,14 @@ class GalleryStore {
     final out = <ResultImage>[];
     var maxSeq = 0;
     try {
-      final files = <File>[];
-      await for (final ent in _imagesDir.list()) {
-        if (ent is File &&
-            (ent.path.endsWith('.png') || ent.path.endsWith('.webp'))) {
-          files.add(ent);
-        }
-      }
-      int numOf(File f) {
-        final m = _seqRe.firstMatch(_idOf(f));
+      final files = await _originals.toList();
+      int numOf(String id) {
+        final m = _seqRe.firstMatch(id);
         return m == null ? -1 : int.parse(m.group(1)!);
       }
 
-      files.sort((a, b) => numOf(a).compareTo(numOf(b))); // 还原生成先后
-      for (final f in files) {
-        final id = _idOf(f);
+      files.sort((a, b) => numOf(a.$1).compareTo(numOf(b.$1))); // 还原生成先后
+      for (final (id, f) in files) {
         final (w, h) = await _imageSize(f);
         var t = 0;
         try {
@@ -329,13 +412,17 @@ class GalleryStore {
             hasInput: await _inputFile(id).exists(),
           ),
         );
-        final n = numOf(f);
+        final n = numOf(id);
         if (n + 1 > maxSeq) maxSeq = n + 1;
       }
     } catch (e) {
       logd('[gallery-store] 目录重建失败: $e');
     }
-    initialResults = List.unmodifiable(out);
+    // Retention consumes the filmstrip newest first, even after index recovery.
+    initialResults = List.unmodifiable([
+      ...out.reversed.where((r) => r.isHistoryEntry),
+      ...out.where((r) => !r.isHistoryEntry),
+    ]);
     initialTrash = const [];
     initialSelectedId = out.isEmpty ? null : out.last.id;
     // 关键一行:发号器只进不退,否则新图会覆盖盘上老图
@@ -399,28 +486,122 @@ class GalleryStore {
     _blobs.referencesChanged();
     final bytes = r.bytes;
     if (bytes == null) return Future.value();
-    final input = r.input;
     return _enqueue(() async {
-      // 全部走原子写:半截 PNG 会变成永远打不开的坏图,半截快照 JSON 会让
-      // 「重新生成」读不出参数(见 atomic_file.dart)
-      await writeBytesAtomic(
-        isWebp(bytes) ? _imageWebp(r.id) : _imageFile(r.id),
-        bytes,
-      );
-      try {
-        await _writeThumb(r.id, bytes, await imageFileForPreview(r.id).stat());
-      } catch (
-        _
-      ) {} // Invalid/missing provenance makes readers use the original.
-      if (input != null) {
-        final enc = await encodeGenerateState(input, _blobs);
-        await writeStringAtomic(
-          _inputFile(r.id),
-          jsonEncode({'v': 1, 'refs': enc.refs.toList(), 'state': enc.json}),
+      if (!_publicOriginals.containsKey(r.id)) {
+        await writeBytesAtomic(
+          isWebp(bytes) ? _imageWebp(r.id) : _imageFile(r.id),
+          bytes,
         );
       }
+      await _persistMetadata(r, bytes);
     });
   }
+
+  Future<void> _persistMetadata(ResultImage r, Uint8List bytes) async {
+    try {
+      await _writeThumb(r.id, bytes, await imageFileForPreview(r.id).stat());
+    } catch (_) {
+      // Previews can be rebuilt from the original.
+    }
+    if (r.input case final input?) {
+      final enc = await encodeGenerateState(input, _blobs);
+      await writeStringAtomic(
+        _inputFile(r.id),
+        jsonEncode({'v': 1, 'refs': enc.refs.toList(), 'state': enc.json}),
+      );
+    }
+  }
+
+  /// A saved work owns its public file. An archived history record can read
+  /// the same file while keeping its own metadata and retention policy.
+  Future<void> saveDesktopWork(
+    ResultImage work,
+    DesktopOutputStore output, {
+    String? albumId,
+    String? historyId,
+  }) => _enqueue(() async {
+    final existing = _publicOriginals[work.id];
+    if (existing != null && await File(existing).exists()) return;
+    final bytes = work.bytes ?? await readImage(work.id);
+    if (bytes == null) throw StateError('找不到作品原图');
+    _blobs.referencesChanged();
+    final file = await output.save(
+      work,
+      albumId: albumId,
+      originalBytes: bytes,
+    );
+    final oldPaths = _publicOriginals;
+    final history = historyId;
+    final paths = {...oldPaths, work.id: file.absolute.path};
+    if (history != null) paths.putIfAbsent(history, () => file.absolute.path);
+    _publicOriginals = paths;
+    try {
+      await _persistMetadata(work, bytes);
+      await _commitOriginalPaths(paths);
+    } catch (_) {
+      _publicOriginals = oldPaths;
+      await output.discardUncommittedFile(file);
+      rethrow;
+    }
+    for (final id in [
+      work.id,
+      if (history != null && paths[history] == file.absolute.path) history,
+    ]) {
+      final private = isWebp(bytes) ? _imageWebp(id) : _imageFile(id);
+      if (await private.exists()) {
+        try {
+          await private.delete();
+        } on FileSystemException catch (error) {
+          // The public original and its pointer have already been committed.
+          logd('[gallery-store] 已保存原图，旧文件暂时被占用: $error');
+        }
+      }
+    }
+  });
+
+  /// Old private write journals must not resurrect a purged public original.
+  Future<Set<String>> preparePublicPurge(Iterable<String> ids) =>
+      _enqueue(() async {
+        final ready = <String>{};
+        for (final id in ids) {
+          try {
+            await _clearRecovery(id);
+            ready.add(id);
+          } on FileSystemException catch (error) {
+            logd('[gallery-store] 无法清理恢复文件 $id: $error');
+          }
+        }
+        return ready;
+      });
+
+  /// A work may be purged while its history is still live (including in Trash).
+  /// Transfer ownership back to history before allowing the public file to go.
+  Future<void> retainHistoryBeforePurge(Set<String> removing) =>
+      _enqueue(() async {
+        final publicFiles = {
+          for (final id in removing)
+            if (!ResultImage.isHistoryId(id)) _publicOriginals[id],
+        };
+        final paths = Map.of(_publicOriginals);
+        for (final entry in _publicOriginals.entries) {
+          if (!ResultImage.isHistoryId(entry.key) ||
+              removing.contains(entry.key) ||
+              !publicFiles.contains(entry.value)) {
+            continue;
+          }
+          final original = File(entry.value);
+          if (!await original.exists()) continue;
+          final bytes = await original.readAsBytes();
+          await writeBytesAtomic(
+            isWebp(bytes) ? _imageWebp(entry.key) : _imageFile(entry.key),
+            bytes,
+          );
+          paths.remove(entry.key);
+        }
+        if (paths.length != _publicOriginals.length) {
+          await _commitOriginalPaths(paths);
+        }
+      });
 
   // 索引防抖:新增/点选共用,窗口内合并成一次全量重写
   Timer? _idxTimer;
@@ -546,6 +727,19 @@ class GalleryStore {
     }
   }
 
+  Future<void> _clearRecovery(String id) async {
+    for (final file in [
+      _imageFile(id),
+      _imageWebp(id),
+      _thumbPng(id),
+      _thumbJpg(id),
+      _thumbSourceFile(id),
+      _inputFile(id),
+    ]) {
+      await _deleteRecoveryFiles(file);
+    }
+  }
+
   /// Export cleanup must preserve records whose original file cannot be
   /// removed. Revoke recovery, delete the original, then remove auxiliary files.
   Future<Set<String>> deleteResultFilesVerified(
@@ -559,15 +753,7 @@ class GalleryStore {
         if (canDelete?.call(id) == false) continue;
         // Revoke recovery before unlinking the original. A failed cleanup keeps
         // the image and its index entry available for a later retry.
-        for (final file in [
-          ...originals,
-          _thumbPng(id),
-          _thumbJpg(id),
-          _thumbSourceFile(id),
-          _inputFile(id),
-        ]) {
-          await _deleteRecoveryFiles(file);
-        }
+        await _clearRecovery(id);
         final present = <File>[];
         var removable = true;
         for (final original in originals) {
@@ -609,6 +795,11 @@ class GalleryStore {
         } catch (_) {}
       }
     }
+    if (deleted.any(_publicOriginals.containsKey)) {
+      await _commitOriginalPaths(
+        Map.of(_publicOriginals)..removeWhere((id, _) => deleted.contains(id)),
+      );
+    }
     return Set<String>.unmodifiable(deleted);
   });
 
@@ -626,15 +817,20 @@ class GalleryStore {
     _selectionPending = false;
     _idxTimer?.cancel();
     return _indexWrite = _enqueue(() async {
-      for (final d in [_imagesDir, _thumbsDir, _inputsDir]) {
+      for (final (works, history) in [
+        (_imagesDir, historyDirectory),
+        (_thumbsDir, _historyThumbs),
+        (_inputsDir, _historyInputsDir),
+      ]) {
         try {
-          await for (final ent in d.list()) {
+          await for (final ent in _filesIn(works, history)) {
             try {
-              await ent.delete(recursive: true);
+              await ent.delete();
             } catch (_) {}
           }
         } catch (_) {}
       }
+      if (_publicOriginals.isNotEmpty) await _commitOriginalPaths({});
       await writeStringAtomic(
         _indexFile,
         jsonEncode({'v': 1, 'seq': seq, 'items': const <Object>[]}),
@@ -647,9 +843,7 @@ class GalleryStore {
 
   Future<List<_HistoryInput>> _historyInputs() async {
     final inputs = <_HistoryInput>[];
-    if (!await _inputsDir.exists()) return inputs;
-    await for (final entry in _inputsDir.list(followLinks: false)) {
-      if (entry is! File || !entry.path.endsWith('.json')) continue;
+    await for (final entry in _inputFiles) {
       final document = jsonDecode(await entry.readAsString());
       if (document is! Map<String, dynamic>) {
         throw const FormatException('历史参数引用记录无法读取，已停止清理');
@@ -980,11 +1174,8 @@ class GalleryStore {
   Future<List<String>> listInputIds() async {
     final out = <String>[];
     try {
-      await for (final ent in _inputsDir.list()) {
-        if (ent is File && ent.path.endsWith('.json')) {
-          final n = ent.uri.pathSegments.last;
-          out.add(n.substring(0, n.length - 5));
-        }
+      await for (final file in _inputFiles) {
+        out.add(_idOf(file));
       }
     } catch (_) {}
     return out;
@@ -1030,8 +1221,7 @@ class GalleryStore {
   Future<Set<String>> liveRefs({bool strict = false}) async {
     final out = <String>{};
     try {
-      await for (final ent in _inputsDir.list()) {
-        if (ent is! File || !ent.path.endsWith('.json')) continue;
+      await for (final ent in _inputFiles) {
         try {
           final j = jsonDecode(await ent.readAsString());
           if (j is! Map) throw const FormatException('历史参数引用记录无法读取');
@@ -1041,7 +1231,7 @@ class GalleryStore {
         }
       }
     } catch (_) {
-      if (strict && await _inputsDir.exists()) rethrow;
+      if (strict) rethrow;
     }
     return out;
   }

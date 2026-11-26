@@ -481,7 +481,7 @@ class _AlbumLibraryState extends ConsumerState<_AlbumLibrary> {
   @override
   Widget build(BuildContext context) {
     final data = ref.watch(albumsProvider);
-    final all = ref.watch(galleryProvider).results;
+    final all = ref.watch(libraryImagesProvider);
     final browse = ref.watch(galleryBrowseAlbumProvider);
     final save = ref.watch(gallerySaveTargetProvider).albumId;
     final editing = ref.watch(inpaintSessionProvider) != null;

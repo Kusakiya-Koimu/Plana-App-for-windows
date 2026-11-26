@@ -235,6 +235,7 @@ class DirectorController extends Notifier<DirectorState> {
       if (!ref.mounted) return;
       try {
         final saved = await gallery.addResultToGallery(
+          generated: true,
           bytes: next.stamped!,
           width: next.output.width,
           height: next.output.height,

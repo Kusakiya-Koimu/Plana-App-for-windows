@@ -29,7 +29,12 @@ class HorizontalScrollStrip extends StatelessWidget {
   final bool shiftWheelOnly;
   final bool _hasScrollView;
 
-  void _onWheel(PointerSignalEvent event) {
+  /// Lets a horizontal strip consume a vertical mouse wheel when it can move.
+  static void scrollWithWheel(
+    PointerSignalEvent event,
+    ScrollController controller, {
+    bool shiftWheelOnly = false,
+  }) {
     if (event is! PointerScrollEvent ||
         event.kind != PointerDeviceKind.mouse ||
         (shiftWheelOnly && !HardwareKeyboard.instance.isShiftPressed) ||
@@ -63,7 +68,13 @@ class HorizontalScrollStrip extends StatelessWidget {
         scrollbars: false,
       ),
       child: Listener(
-        onPointerSignal: showTrack ? _onWheel : null,
+        onPointerSignal: showTrack
+            ? (event) => scrollWithWheel(
+                event,
+                controller,
+                shiftWheelOnly: shiftWheelOnly,
+              )
+            : null,
         // Flutter uses the painted thumb height for mouse hit testing. Give
         // the reserved gutter its own native drag target and paint a slim
         // Material scrollbar over the same scroll position.

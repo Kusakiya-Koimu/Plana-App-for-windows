@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../gallery_state.dart';
+import '../../../core/platform/desktop.dart';
+import '../albums/album_state.dart';
 import '../models.dart';
 import 'gallery_drag_selection.dart';
 import 'gallery_image_tile.dart';
@@ -74,9 +75,9 @@ class _HistoryImagePickerState extends ConsumerState<_HistoryImagePicker> {
 
   @override
   Widget build(BuildContext context) {
-    final items = ref
-        .watch(galleryProvider)
-        .results
+    final items = (widget.allowedIds == null && ref.watch(desktopModeProvider)
+            ? ref.watch(generationHistoryViewProvider).results
+            : ref.watch(libraryImagesProvider))
         .where((item) => widget.allowedIds?.contains(item.id) ?? true)
         .toList();
     final selected = items

@@ -11,6 +11,7 @@ import '../../core/ui/image_drop.dart';
 import '../../core/util/image_pick.dart';
 import '../assistant/widgets/desktop_settings_dropdown.dart';
 import '../gallery/albums/album_state.dart';
+import '../gallery/gallery_state.dart';
 import '../gallery/desktop_image_save.dart';
 import '../gallery/models.dart';
 import '../gallery/result_clipboard.dart';
@@ -119,6 +120,11 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
     final store = ref.read(appStoresProvider).gallery;
     final settings = ref.read(saveSettingsProvider.future);
     try {
+      if (image.isHistoryEntry) {
+        await ref.read(galleryProvider.notifier).saveHistoryToLibrary(image.id);
+        if (mounted) hintSnack(context, '已保存到图库');
+        return;
+      }
       final directory =
           ref.read(desktopSaveDirectoryProvider) ??
           await FilePicker.platform.getDirectoryPath(dialogTitle: '保存导演工具结果');
@@ -143,7 +149,7 @@ class _DirectorPageState extends ConsumerState<DirectorPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(directorProvider);
     final access = ref.watch(directorAccessProvider);
-    final history = ref.watch(galleryViewProvider).results;
+    final history = ref.watch(generationHistoryViewProvider).results;
     final album = ref.watch(galleryBrowseAlbumProvider);
     final albumName = ref.watch(albumsProvider).name(album);
     final scheme = Theme.of(context).colorScheme;

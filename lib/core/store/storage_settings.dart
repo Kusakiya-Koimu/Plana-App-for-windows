@@ -10,20 +10,28 @@ import 'prefs_store.dart';
 class StorageSettings {
   const StorageSettings({
     this.galleryCap = 0,
+    this.historyCap = defaultHistoryCap,
     this.vibeCap = 0,
     this.charRefCap = 0,
   });
 
+  static const defaultHistoryCap = 200;
+  final int historyCap;
   final int galleryCap;
   final int vibeCap;
   final int charRefCap;
 
-  StorageSettings copyWith({int? galleryCap, int? vibeCap, int? charRefCap}) =>
-      StorageSettings(
-        galleryCap: galleryCap ?? this.galleryCap,
-        vibeCap: vibeCap ?? this.vibeCap,
-        charRefCap: charRefCap ?? this.charRefCap,
-      );
+  StorageSettings copyWith({
+    int? historyCap,
+    int? galleryCap,
+    int? vibeCap,
+    int? charRefCap,
+  }) => StorageSettings(
+    historyCap: historyCap ?? this.historyCap,
+    galleryCap: galleryCap ?? this.galleryCap,
+    vibeCap: vibeCap ?? this.vibeCap,
+    charRefCap: charRefCap ?? this.charRefCap,
+  );
 
   /// 脏数据(负数/非数字)回退无上限;上限封顶 999999。
   static int _nonNeg(Object? v) {
@@ -32,12 +40,16 @@ class StorageSettings {
   }
 
   factory StorageSettings.fromJson(Map<String, dynamic> j) => StorageSettings(
+    historyCap:
+        (j['historyCap'] as num?)?.toInt().clamp(1, 999999) ??
+        defaultHistoryCap,
     galleryCap: _nonNeg(j['galleryCap']),
     vibeCap: _nonNeg(j['vibeCap']),
     charRefCap: _nonNeg(j['charRefCap']),
   );
 
   Map<String, dynamic> toJson() => {
+    'historyCap': historyCap,
     'galleryCap': galleryCap,
     'vibeCap': vibeCap,
     'charRefCap': charRefCap,
@@ -46,12 +58,13 @@ class StorageSettings {
   @override
   bool operator ==(Object other) =>
       other is StorageSettings &&
+      other.historyCap == historyCap &&
       other.galleryCap == galleryCap &&
       other.vibeCap == vibeCap &&
       other.charRefCap == charRefCap;
 
   @override
-  int get hashCode => Object.hash(galleryCap, vibeCap, charRefCap);
+  int get hashCode => Object.hash(historyCap, galleryCap, vibeCap, charRefCap);
 }
 
 const _key = 'storage_settings';

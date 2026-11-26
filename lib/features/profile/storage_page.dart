@@ -78,13 +78,22 @@ class _StoragePageState extends ConsumerState<StoragePage> {
 
   Future<void> _refresh() async {
     setState(() => _scanning = true);
-    final rep = await scanStorage();
+    final rep = await _scanStorage();
     await _scanInpaintHistory();
     if (!mounted) return;
     setState(() {
       _report = rep;
       _scanning = false;
     });
+  }
+
+  Future<StorageReport> _scanStorage() {
+    final stores = ref.read(appStoresProvider);
+    final output = stores.desktopOutput;
+    return scanStorage(
+      desktopOutputRoots: [output.root, ...output.legacyRoots],
+      historyDirectory: stores.gallery.historyDirectory,
+    );
   }
 
   Future<void> _scanInpaintHistory() async {
@@ -120,7 +129,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       // 等 store 的串行删除链走完再重扫,数字才准
       await ref.read(appStoresProvider).gallery.idle;
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      final rep = await scanStorage();
+      final rep = await _scanStorage();
       await _scanInpaintHistory();
       if (!mounted) return;
       final freed = before - _bytesOf(rep, keys);
@@ -205,12 +214,16 @@ class _StoragePageState extends ConsumerState<StoragePage> {
           key,
         ], () => ref.read(tagLibraryProvider.notifier).clearLocalPreviews());
       case 'gallery':
-        final n = _report?['gallery']?.count;
+        final n = ref
+            .read(galleryProvider)
+            .results
+            .where((r) => !r.isHistoryEntry)
+            .length;
         final ok = await confirmDialog(
           context,
           title: l10nNow.desktopClearAllGalleryData,
           message:
-              '将删除全部${n == null ? '' : ' $n 张'}作品与参数快照，以及自建图库和封面，不可恢复。'
+              '将删除全部 $n 张作品与参数快照，以及自建图库和封面，不可恢复。'
               '已保存到系统相册的图片不受影响。',
           confirmLabel: '清空',
         );
@@ -294,7 +307,7 @@ class _StoragePageState extends ConsumerState<StoragePage> {
       final result = await ref
           .read(galleryProvider.notifier)
           .clearInpaintHistory();
-      final rep = await scanStorage();
+      final rep = await _scanStorage();
       await _scanInpaintHistory();
       if (!mounted) return;
       setState(() {
@@ -426,6 +439,14 @@ class _TotalCard extends StatelessWidget {
                       spacing: 14,
                       runSpacing: 4,
                       children: [
+                        if (report['history'] case final history?
+                            when history.bytes > 0)
+                          Text(
+                            '生图历史 ${fmtBytes(history.bytes)}',
+                            style: context.texts.labelSmall!.copyWith(
+                              color: scheme.outline,
+                            ),
+                          ),
                         if (report['outputs'] case final outputs?)
                           Text(
                             '自动保存作品 ${fmtBytes(outputs.bytes)}',

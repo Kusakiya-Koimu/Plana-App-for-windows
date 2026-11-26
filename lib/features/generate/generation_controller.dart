@@ -518,6 +518,7 @@ class GenerationNotifier extends Notifier<GenPool> {
       await ref
           .read(galleryProvider.notifier)
           .addResultToGallery(
+            generated: true,
             target: galleryTarget,
             canSelect: canSelect,
             bytes: r.png,
@@ -1736,6 +1737,7 @@ class GenerationNotifier extends Notifier<GenPool> {
     final r = await ref
         .read(galleryProvider.notifier)
         .addResultToGallery(
+          generated: true,
           target: galleryTarget,
           canSelect: canSelect,
           notify: batchIndex <= 0,

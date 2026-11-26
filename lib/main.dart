@@ -9,6 +9,7 @@ import 'core/auth/auth_mode.dart';
 import 'core/net/network_proxy.dart';
 import 'core/platform/desktop.dart';
 import 'core/platform/windows_diagnostics.dart';
+import 'core/platform/windows_semantics.dart';
 import 'core/store/app_stores.dart';
 import 'core/store/gen_settings.dart';
 import 'core/store/storage_lifecycle.dart';
@@ -25,10 +26,11 @@ import 'core/util/runtime_diagnostics.dart';
 import 'features/editor/data/local_tag_db.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows) {
+    PlanaWindowsBinding();
     await windowsDiagnostics.initialize();
   } else {
+    WidgetsFlutterBinding.ensureInitialized();
     RuntimeDiagnostics.initialize();
   }
   try {

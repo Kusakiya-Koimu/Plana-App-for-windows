@@ -9,6 +9,24 @@ import 'models.dart';
 import 'save_pipeline.dart';
 import 'save_settings.dart';
 
+final desktopAutoSaveProvider = NotifierProvider<DesktopAutoSave, bool>(
+  DesktopAutoSave.new,
+);
+
+class DesktopAutoSave extends Notifier<bool> {
+  static const _key = 'desktop_auto_save_to_works_folder';
+
+  @override
+  bool build() => ref.read(prefsStoreProvider).get(_key) != 'false';
+
+  Future<void> setEnabled(bool enabled) {
+    state = enabled;
+    return ref
+        .read(prefsStoreProvider)
+        .write(key: _key, value: enabled.toString());
+  }
+}
+
 final desktopSaveDirectoryProvider =
     NotifierProvider<DesktopSaveDirectory, String?>(DesktopSaveDirectory.new);
 

@@ -88,6 +88,31 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('wheel browses history in both directions without selecting', (
+    tester,
+  ) async {
+    await mount(tester);
+    final position = tester.getCenter(thumb('gen1'));
+    final controller = scroll(tester);
+    Future<void> wheel(Offset delta) async {
+      await tester.sendEventToBinding(
+        PointerScrollEvent(position: position, scrollDelta: delta),
+      );
+      await tester.pump();
+    }
+
+    await wheel(const Offset(0, 120));
+    expect(controller.offset, 120);
+    await wheel(const Offset(0, -40));
+    expect(controller.offset, 80);
+    await wheel(const Offset(30, 0));
+    expect(controller.offset, 110);
+    await wheel(const Offset(0, -200));
+    expect(controller.offset, 0);
+    expect(selected, 'gen0');
+    expect(deleted, isEmpty);
+  });
+
   testWidgets(
     'mixed-width offscreen inserts and removals keep the same visible image',
     (tester) async {

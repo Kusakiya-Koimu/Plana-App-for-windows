@@ -424,6 +424,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get generationSettings => '生成设置';
 
   @override
+  String get autoSaveToWorksFolder => '自动保存到图库';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      '开启时，新图自动存入所选图库，底栏显示该图库。关闭时，底栏显示生图历史，点击「保存」收录作品。';
+
+  @override
+  String get generationHistory => '历史记录';
+
+  @override
+  String get generationHistoryLimit => '生图历史保留上限';
+
+  @override
+  String get generationHistoryLimitHint => '超出上限会删除最早的历史图，已存入图库的作品会保留。';
+
+  @override
   String get desktopPromptGuidance => '提示词引导';
 
   @override

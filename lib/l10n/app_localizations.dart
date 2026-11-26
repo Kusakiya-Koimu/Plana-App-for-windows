@@ -922,6 +922,36 @@ abstract class AppLocalizations {
   /// **'生成设置'**
   String get generationSettings;
 
+  /// No description provided for @autoSaveToWorksFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动保存到图库'**
+  String get autoSaveToWorksFolder;
+
+  /// No description provided for @autoSaveToWorksFolderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启时，新图自动存入所选图库，底栏显示该图库。关闭时，底栏显示生图历史，点击「保存」收录作品。'**
+  String get autoSaveToWorksFolderHint;
+
+  /// No description provided for @generationHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史记录'**
+  String get generationHistory;
+
+  /// No description provided for @generationHistoryLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'生图历史保留上限'**
+  String get generationHistoryLimit;
+
+  /// No description provided for @generationHistoryLimitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'超出上限会删除最早的历史图，已存入图库的作品会保留。'**
+  String get generationHistoryLimitHint;
+
   /// No description provided for @desktopPromptGuidance.
   ///
   /// In zh, this message translates to:

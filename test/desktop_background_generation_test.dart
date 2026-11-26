@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,8 @@ import 'package:plana_app/features/desktop/desktop_library_state.dart';
 import 'package:plana_app/features/gallery/albums/album_state.dart';
 import 'package:plana_app/features/gallery/albums/album_models.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
+import 'package:plana_app/features/gallery/desktop_image_save.dart';
+import 'package:plana_app/features/gallery/models.dart' show ResultImage;
 import 'package:plana_app/features/gallery/widgets/film_strip.dart';
 import 'package:plana_app/features/gallery/widgets/result_canvas.dart';
 import 'package:plana_app/features/generate/generation_controller.dart';
@@ -183,6 +186,36 @@ void main() {
     disposed = true;
   }
 
+  Future<void> expectOriginal(
+    WidgetTester tester,
+    ResultImage work,
+    String album,
+  ) async {
+    await tester.runAsync(() async {
+      final original = stores.gallery.publicOriginal(work.id)!;
+      final date = DateTime.fromMillisecondsSinceEpoch(work.createdAt);
+      expect(
+        await FileSystemEntity.identical(
+          original.parent.path,
+          stores.desktopOutput.folderFor(album, date).path,
+        ),
+        isTrue,
+      );
+      expect(
+        original.uri.pathSegments.last,
+        matches(RegExp(r'^\d{4}-\d{2}-\d{2}_\d{4}\.png$')),
+      );
+      expect(
+        await original.readAsBytes(),
+        await stores.gallery.readImage(work.savedFromHistory!),
+      );
+      expect(
+        stores.gallery.publicOriginal(work.savedFromHistory!)!.path,
+        original.path,
+      );
+    });
+  }
+
   testWidgets(
     'switching libraries while saving preserves the final preview and destination',
     (tester) async {
@@ -212,6 +245,7 @@ void main() {
       expect(await pumpUntilComplete(tester, work), GenOutcome.ok);
       final result = c.read(galleryProvider).results.first;
       expect(c.read(albumsProvider).ofImage(result.id), {target});
+      await expectOriginal(tester, result, target);
       expect(c.read(galleryBrowseAlbumProvider), browsing);
       expect(c.read(shellIndexProvider), kTabProfile);
       c.read(shellIndexProvider.notifier).select(kTabCreate);
@@ -220,6 +254,101 @@ void main() {
         tester.widget<ResultChrome>(find.byType(ResultChrome)).result.id,
         result.id,
       );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'with auto-save off, switching galleries keeps the new history preview and Save writes to the chosen gallery',
+    (tester) async {
+      final albums = c.read(albumsProvider.notifier);
+      late String start, destination;
+      await tester.runAsync(() async {
+        start = await albums.create('提交时的图库');
+        destination = await albums.create('手动保存图库');
+        await c.read(desktopAutoSaveProvider.notifier).setEnabled(false);
+      });
+      c.read(desktopLibraryProvider.notifier).choose(start);
+      await mount(tester);
+      final work = c
+          .read(generationProvider.notifier)
+          .generate(using: GenerateState.initial());
+      await pumpUntil(tester, () => client.requests.isNotEmpty);
+      await tester.tap(find.byKey(const ValueKey('desktop-library-picker')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(ValueKey('desktop-album-$destination')));
+      await tester.pump(const Duration(milliseconds: 300));
+      client.requests.single.add((step: 28, isFinal: true, bytes: bytes));
+      expect(await pumpUntilComplete(tester, work), GenOutcome.ok);
+      await settle(tester);
+      final history = c.read(generationHistoryViewProvider).results.single;
+      expect(c.read(libraryImagesProvider), hasLength(8));
+      expect(
+        tester.widget<ResultChrome>(find.byType(ResultChrome)).result.id,
+        history.id,
+      );
+      expect(
+        tester.widget<FilmStrip>(find.byType(FilmStrip)).selectedId,
+        history.id,
+      );
+      expect(stores.gallery.publicOriginal(history.id), isNull);
+      await tester.tap(find.byKey(const ValueKey('canvas-save')));
+      await pumpUntil(
+        tester,
+        () => c
+            .read(albumsProvider)
+            .ofImage(c.read(libraryImagesProvider).first.id)
+            .contains(destination),
+      );
+      final archived = c.read(libraryImagesProvider).first;
+      expect(c.read(albumsProvider).ofImage(archived.id), {destination});
+      await expectOriginal(tester, archived, destination);
+      expect(
+        tester.widget<ResultChrome>(find.byType(ResultChrome)).result.id,
+        history.id,
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'queued jobs submitted on opposite sides of a gallery switch keep their own files and the latest preview',
+    (tester) async {
+      final albums = c.read(albumsProvider.notifier);
+      final library = c.read(desktopLibraryProvider.notifier);
+      final generator = c.read(generationProvider.notifier);
+      late String firstAlbum, secondAlbum;
+      await tester.runAsync(() async {
+        firstAlbum = await albums.create('图库 A');
+        secondAlbum = await albums.create('图库 B');
+      });
+      library.choose(firstAlbum);
+      await mount(tester);
+      final first = generator.generate(using: GenerateState.initial());
+      await pumpUntil(tester, () => client.requests.isNotEmpty);
+      library.choose(secondAlbum);
+      final second = generator.generate(using: GenerateState.initial());
+      client.requests.first.add((step: 28, isFinal: true, bytes: bytes));
+      expect(await pumpUntilComplete(tester, first), GenOutcome.ok);
+      final workA = c.read(libraryImagesProvider).first;
+      expect(
+        c.read(generationProvider).selected?.galleryTarget.albumId,
+        secondAlbum,
+      );
+      await pumpUntil(tester, () => client.requests.length == 2);
+      final secondBytes = Uint8List.fromList(
+        img.encodePng(img.Image(width: 80, height: 100)),
+      );
+      client.requests[1].add((step: 28, isFinal: true, bytes: secondBytes));
+      expect(await pumpUntilComplete(tester, second), GenOutcome.ok);
+      await settle(tester);
+      final workB = c.read(libraryImagesProvider).first;
+      expect([workA.width, workB.width], [64, 80]);
+      expect(c.read(albumsProvider).ofImage(workA.id), {firstAlbum});
+      expect(c.read(albumsProvider).ofImage(workB.id), {secondAlbum});
+      await expectOriginal(tester, workA, firstAlbum);
+      await expectOriginal(tester, workB, secondAlbum);
+      expectCanvas(tester, workB.id);
       await finish(tester);
     },
   );

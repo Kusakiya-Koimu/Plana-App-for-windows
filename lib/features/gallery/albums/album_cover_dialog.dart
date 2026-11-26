@@ -11,7 +11,6 @@ import '../../../core/ui/image_drop.dart';
 import '../../../core/util/image_ops.dart';
 import '../../../core/util/image_pick.dart';
 import '../../generate/widgets/common.dart' show hintSnack;
-import '../gallery_state.dart';
 import '../widgets/history_image_picker.dart';
 import 'album_state.dart';
 import 'album_ui.dart' show albumError;
@@ -37,7 +36,7 @@ Future<void> showAlbumCoverDialog(
     albumError(context, StateError('图库已被删除'));
     return;
   }
-  final images = container.read(galleryProvider).results;
+  final images = container.read(libraryImagesProvider);
   final source = initialImageBytes != null
       ? _CoverInput(initialImageBytes, sourceImageId)
       : await showDialog<Object>(
@@ -133,7 +132,7 @@ Future<void> showAlbumCoverDialog(
       final current = container.read(albumsProvider);
       final allowedIds = source == _CoverSource.current
           ? {
-              for (final image in container.read(galleryProvider).results)
+              for (final image in container.read(libraryImagesProvider))
                 if (current.contains(albumId, image.id)) image.id,
             }
           : null;

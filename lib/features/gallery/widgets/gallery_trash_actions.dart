@@ -42,11 +42,12 @@ Future<Set<String>> moveGalleryImagesToTrash(
     context,
     listen: false,
   ).read(galleryProvider.notifier);
+  final history = ids.isNotEmpty && ids.every((id) => id.startsWith('history_'));
   final moved = await gallery.deleteResults(ids);
   if (context.mounted) {
     hintSnack(
       context,
-      moved.isEmpty ? '未能完成删除，图片仍保留' : '已移入回收站 ${moved.length} 张',
+      moved.isEmpty ? '未能完成删除，图片仍保留' : history ? '已移除 ${moved.length} 条生图历史' : '已移入回收站 ${moved.length} 张',
       icon: Icons.delete_outline,
       actionLabel: moved.isEmpty ? null : '撤销',
       onAction: moved.isEmpty
@@ -118,7 +119,7 @@ Future<void> showGalleryTrashMenu(BuildContext context, Offset position) async {
   if (!context.mounted || choice == null) return;
   final ids = container
       .read(galleryProvider)
-      .trash
+      .libraryTrash
       .map((t) => t.image.id)
       .toList();
   if (choice == 'restore') {

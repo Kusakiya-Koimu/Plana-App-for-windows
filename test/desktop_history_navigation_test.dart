@@ -11,6 +11,7 @@ import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/features/desktop/desktop_gallery_page.dart';
 import 'package:plana_app/features/desktop/desktop_library_state.dart';
 import 'package:plana_app/features/gallery/gallery_page.dart';
+import 'package:plana_app/features/gallery/desktop_image_save.dart';
 import 'package:plana_app/features/gallery/gallery_state.dart';
 import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/gallery/widgets/desktop_canvas_gutters.dart';
@@ -47,7 +48,11 @@ void main() {
     stores.flushNow();
   });
   Finder key(String value) => find.byKey(ValueKey(value));
-  Future<void> mount(WidgetTester tester, {bool empty = false}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    bool empty = false,
+    bool withHistory = false,
+  }) async {
     final images = [
       if (!empty)
         for (var i = 0; i < 3; i++)
@@ -58,6 +63,14 @@ void main() {
             seed: i,
             bytes: bytes,
           ),
+      if (withHistory)
+        ResultImage(
+          id: 'history_10',
+          width: 120,
+          height: 240,
+          seed: 42,
+          bytes: bytes,
+        ),
     ];
     container = ProviderContainer(
       overrides: [
@@ -107,18 +120,47 @@ void main() {
   }
 
   testWidgets(
+    'filmstrip follows auto-save and switching the destination keeps the current history image',
+    (tester) async {
+      await mount(tester, withHistory: true);
+      expect(find.text('全部作品 · 3'), findsOneWidget);
+      expect(key('history-thumb-history_10'), findsNothing);
+      final toggle = container.read(desktopAutoSaveProvider.notifier);
+      await pumpUntilComplete(tester, toggle.setEnabled(false));
+      await tester.pumpAndSettle();
+      expect(find.text('历史记录 · 1'), findsOneWidget);
+      await tester.tap(key('history-thumb-history_10'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('desktop-library-picker'));
+      await tester.pumpAndSettle();
+      Navigator.of(
+        tester.element(find.byType(Dialog)),
+      ).pop(DesktopLibrarySelection(day: desktopDayKey(DateTime.now())));
+      await tester.pumpAndSettle();
+      expect(container.read(desktopLibraryProvider).automatic, isTrue);
+      expect(selected(), 'history_10');
+      expect(key('history-thumb-history_10'), findsOneWidget);
+      await pumpUntilComplete(tester, toggle.setEnabled(true));
+      await tester.pumpAndSettle();
+      expect(key('history-thumb-history_10'), findsNothing);
+      expect(find.text('${desktopDayKey(DateTime.now())} · 0'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'collapsed history expands from label and blank space but preserves picker',
     (tester) async {
       await mount(tester);
       final before = selected();
-      await tester.tap(find.byTooltip('收起历史'));
+      await tester.tap(find.byTooltip('收起缩略图'));
       await tester.pumpAndSettle();
       expect(key('history-thumb-image-0'), findsNothing);
-      await tester.tap(find.text('历史记录 · 3'));
+      await tester.tap(find.text('全部作品 · 3'));
       await tester.pumpAndSettle();
       expect(key('history-thumb-image-0'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('收起历史'));
+      await tester.tap(find.byTooltip('收起缩略图'));
       await tester.pumpAndSettle();
       await tester.tap(key('desktop-library-picker'));
       await tester.pumpAndSettle();

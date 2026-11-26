@@ -145,7 +145,7 @@ class _GalleryTrashContentState extends ConsumerState<GalleryTrashContent> {
 
   @override
   Widget build(BuildContext context) {
-    final trash = ref.watch(galleryProvider.select((s) => s.trash));
+    final trash = ref.watch(galleryProvider.select((s) => s.libraryTrash));
     final ids = trash.map((t) => t.image.id).toList();
     _picked.retainAll(ids);
     final now = DateTime.now();

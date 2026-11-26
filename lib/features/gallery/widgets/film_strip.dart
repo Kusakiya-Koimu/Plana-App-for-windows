@@ -1,3 +1,4 @@
+import '../../../core/ui/horizontal_scroll_strip.dart';
 import '../../../core/ui/prefix_extent_list.dart';
 import '../../../l10n/l10n.dart';
 import 'dart:async';
@@ -607,9 +608,14 @@ class _FilmStripState extends State<FilmStrip>
         scrollbarOrientation: ScrollbarOrientation.bottom,
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: _desktopScrollbarSpace),
-            child: child,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerSignal: (event) =>
+                HorizontalScrollStrip.scrollWithWheel(event, _sc),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: _desktopScrollbarSpace),
+              child: child,
+            ),
           ),
         ),
       ),

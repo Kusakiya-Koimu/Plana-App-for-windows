@@ -425,6 +425,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get generationSettings => '生成設定';
 
   @override
+  String get autoSaveToWorksFolder => 'ギャラリーに自動保存';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      'オンでは選択中のギャラリーに保存し、下部にその作品を表示します。オフでは生成履歴を表示し、「保存」で作品を追加します。';
+
+  @override
+  String get generationHistory => '生成履歴';
+
+  @override
+  String get generationHistoryLimit => '生成履歴の保存上限';
+
+  @override
+  String get generationHistoryLimitHint =>
+      '上限を超えると古い履歴から削除します。ギャラリーに保存した作品は残ります。';
+
+  @override
   String get desktopPromptGuidance => 'プロンプトガイダンス';
 
   @override

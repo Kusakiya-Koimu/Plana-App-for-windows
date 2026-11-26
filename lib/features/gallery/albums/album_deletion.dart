@@ -88,7 +88,7 @@ Future<AlbumDeletionResult> deleteGalleryAlbum(
       .any((job) => job.galleryTarget.albumId == plan.albumId);
   bool matches({Set<String> deletedIds = const {}}) => plan.matches(
     stores.albums.data,
-    container.read(galleryProvider).results,
+    container.read(libraryImagesProvider),
     deletedIds: deletedIds,
   );
   final revision = stores.albums.editRevision;
@@ -142,7 +142,7 @@ Future<AlbumDeletionResult> deleteGalleryAlbum(
             stores.albums.editRevision == beforeCommit + 1 &&
             plan.matches(
               current,
-              container.read(galleryProvider).results,
+              container.read(libraryImagesProvider),
               deletedIds: deleted,
             ),
       );

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../gallery/albums/album_state.dart';
 import '../gallery/gallery_state.dart';
+import '../gallery/desktop_image_save.dart';
 import 'desktop_gallery_browser.dart';
 import '../gallery/widgets/gallery_grid_sheet.dart';
 import '../generate/generation_controller.dart';
@@ -43,14 +44,10 @@ Future<void> showDesktopLibraryPicker(
   ref
       .read(desktopLibraryProvider.notifier)
       .choose(choice.albumId, automatic: choice.automatic);
-  if (!following) {
-    ref.read(generationProvider.notifier).select(null);
-    ref.read(galleryResultPreviewProvider.notifier).clear();
-    final images = ref.read(galleryViewProvider).results;
-    final selected = ref.read(galleryProvider).selectedId;
-    if (!images.any((r) => r.id == selected)) {
-      ref.read(galleryProvider.notifier).select(images.firstOrNull?.id);
-    }
+  if (!following && ref.read(desktopAutoSaveProvider)) {
+    ref
+        .read(galleryProvider.notifier)
+        .select(ref.read(creationFilmViewProvider).selectedId);
   }
 }
 
@@ -65,6 +62,7 @@ class DesktopLibraryButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selection = ref.watch(desktopLibraryProvider);
+    final history = !ref.watch(desktopAutoSaveProvider);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -97,13 +95,9 @@ class DesktopLibraryButton extends ConsumerWidget {
         ),
         IconButton(
           key: const ValueKey('desktop-history-browse'),
-          tooltip:
-              '快速浏览与批量导出 · ${desktopLibraryLabel(selection, ref.watch(albumsProvider))}',
-          onPressed: () => showGalleryGrid(
-            context,
-            desktop: true,
-            onChooseAlbum: showDesktopLibraryPicker,
-          ),
+          tooltip: history ? '浏览生图历史' : '浏览当前图库',
+          onPressed: () =>
+              showGalleryGrid(context, desktop: true, history: history),
           icon: const Icon(Icons.expand_less, size: 18),
           visualDensity: VisualDensity.compact,
         ),

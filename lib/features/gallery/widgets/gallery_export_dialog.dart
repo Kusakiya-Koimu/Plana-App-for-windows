@@ -71,18 +71,17 @@ class _GalleryExportDialogState extends ConsumerState<_GalleryExportDialog> {
   }
 
   List<ResultImage> _scopeImages() {
+    if (widget.selected.firstOrNull?.isHistoryEntry == true) return ref.read(generationHistoryViewProvider).results;
     if (widget.albumId == favoritesId) {
       return ref
-          .read(galleryProvider)
-          .results
+          .read(libraryImagesProvider)
           .where((image) => image.favorite)
           .toList();
     }
     final albums = ref.read(albumsProvider);
     if (!albums.exists(widget.albumId)) throw StateError('图库已被删除');
     return ref
-        .read(galleryProvider)
-        .results
+        .read(libraryImagesProvider)
         .where((image) => albums.contains(widget.albumId, image.id))
         .toList();
   }

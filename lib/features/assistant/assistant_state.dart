@@ -1780,6 +1780,7 @@ class AssistantNotifier extends Notifier<AssistantState> {
         final result = await ref
             .read(galleryProvider.notifier)
             .addResultToGallery(
+              generated: true,
               bytes: png,
               width: w,
               height: h,

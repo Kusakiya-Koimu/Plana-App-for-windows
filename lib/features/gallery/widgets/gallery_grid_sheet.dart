@@ -70,6 +70,7 @@ Future<ResultImage?> showGalleryGrid(
   BuildContext context, {
   bool desktop = false,
   bool pickImage = false,
+  bool history = false,
   GalleryLibraryChooser? onChooseAlbum,
 }) {
   final contentKey = GlobalKey<GalleryGridContentState>();
@@ -105,6 +106,7 @@ Future<ResultImage?> showGalleryGrid(
         child: GalleryGridContent(
           key: contentKey,
           desktop: desktop,
+          history: history,
           embedded: true,
           onChooseAlbum: onChooseAlbum,
           onClose: () => Navigator.pop(route),
@@ -205,6 +207,7 @@ class GalleryGridContent extends ConsumerStatefulWidget {
   const GalleryGridContent({
     super.key,
     this.embedded = false,
+    this.history = false,
     this.desktop = false,
     this.onClose,
     this.onChooseAlbum,
@@ -214,6 +217,7 @@ class GalleryGridContent extends ConsumerStatefulWidget {
   });
 
   final bool embedded;
+  final bool history;
   final bool desktop;
   final VoidCallback? onClose;
   final GalleryLibraryChooser? onChooseAlbum;
@@ -244,11 +248,13 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
   bool _organizing = false;
   bool get _picking => widget.onPickImage != null;
   String? _pickerAlbumId;
+  bool get _historyGrid => widget.history;
+
   String? get _scope => _picking
       ? _pickerAlbumId
       : widget.browser != null
       ? widget.browser!.albumId
-      : ref.read(galleryBrowseAlbumProvider);
+      : _historyGrid ? null : ref.read(galleryBrowseAlbumProvider);
   late String _scopeKey = _scope ?? '';
   String get _memoryKey =>
       '${widget.browser == null ? 'quick' : 'page'}:$_scopeKey';
@@ -419,9 +425,9 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                     : _organizePicked
               : null,
           icon: const Icon(Icons.drive_file_move_outline, size: 18),
-          label: _fitLabel('移动 (${_picked.length})'),
+          label: _fitLabel('${_historyGrid ? '保存到图库' : '移动'} (${_picked.length})'),
         ),
-        if (widget.desktop)
+        if (widget.desktop && !_historyGrid)
           FilledButton.tonalIcon(
             key: const ValueKey('gallery-batch-copy'),
             style: primary,
@@ -935,6 +941,20 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
   }
 
   Future<void> _transferPicked({required bool copy, Set<String>? only}) async {
+    if (_historyGrid) {
+      final gallery = ref.read(galleryProvider.notifier);
+      try {
+        for (final id in only ?? _picked.toSet()) {
+          await gallery.saveHistoryToLibrary(id);
+          if (!mounted) return;
+        }
+        hintSnack(context, '已保存到图库');
+        _exitSelect();
+      } catch (error) {
+        if (mounted) hintSnack(context, '保存失败：$error');
+      }
+      return;
+    }
     if (_organizing) return;
     setState(() => _organizing = true);
     try {
@@ -1071,7 +1091,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
               const GalleryOutputFolderButton(),
             ],
           ),
-          if (widget.browser == null)
+          if (widget.browser == null && !_historyGrid)
             GalleryToolbarButton(
               key: const ValueKey('quick-gallery-library'),
               label: l10nNow.desktopSwitchGallery,
@@ -1652,7 +1672,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     if (_saving) return;
     final albumId = _scope;
     final albums = ref.read(albumsProvider);
-    final albumName =
+    final albumName = _historyGrid ? '生图历史' :
         albums.album(albumId)?.name ??
         (isDailyAlbum(albumId) ? albumId!.substring(4) : albums.name(albumId));
     setState(() {
@@ -1800,7 +1820,11 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
       case 'import':
         await _importOne(id);
       case 'save':
-        await _downloadPicked(only: {id});
+        if (_historyGrid) {
+          await _transferPicked(copy: false, only: {id});
+        } else {
+          await _downloadPicked(only: {id});
+        }
       case 'clipboard':
         final result = _resultOf(id);
         if (result != null && mounted) {
@@ -1945,11 +1969,11 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
     final browser = widget.browser;
     final creationScope = browser == null && !_picking;
     final state = creationScope
-        ? ref.watch(galleryViewProvider)
-        : ref.watch(galleryProvider);
+        ? ref.watch(_historyGrid ? generationHistoryViewProvider : galleryViewProvider)
+        : GalleryState(results: ref.watch(libraryImagesProvider), selectedId: null);
     final albums = ref.watch(albumsProvider);
     if (_picking && !albums.exists(_pickerAlbumId)) _pickerAlbumId = null;
-    final scope = creationScope
+    final scope = _historyGrid ? null : creationScope
         ? ref.watch(galleryBrowseAlbumProvider)
         : (browser?.albumId ?? _pickerAlbumId);
     final now = DateTime.now();
@@ -2150,7 +2174,7 @@ class GalleryGridContentState extends ConsumerState<GalleryGridContent>
                                   child: Text(
                                     open?.label ??
                                         browser?.title ??
-                                        widget.libraryLabel ??
+                                        (_historyGrid ? '生图历史' : widget.libraryLabel) ??
                                         (widget.desktop && !_picking
                                             ? desktopLibraryLabel(
                                                 ref.watch(
@@ -2918,7 +2942,7 @@ class _LiftedThumb extends ConsumerWidget {
         children: [
           const SizedBox(height: 8),
           _item(context, Icons.input, '导入', 'import'),
-          _item(context, Icons.download, '保存', 'save'),
+          _item(context, Icons.download, result.isHistoryEntry ? '保存到图库' : '保存', 'save'),
           _item(
             context,
             result.favorite ? Icons.favorite : Icons.favorite_border,
@@ -2929,10 +2953,10 @@ class _LiftedThumb extends ConsumerWidget {
           // 名字得分开写 —— 挨着排已经够近了,再同名就只能靠试。
           if (desktop)
             _item(context, Icons.content_copy, '复制到剪贴板', 'clipboard'),
-          if (desktop) ...[
+          if (desktop && !result.isHistoryEntry) ...[
             _item(context, Icons.drive_file_move_outline, '移动', 'move'),
             _item(context, Icons.copy_outlined, '复制', 'copy'),
-          ] else
+          ] else if (!desktop)
             _item(context, Icons.ios_share, '分享', 'share'),
           // 删除排最后并单独隔一条线:菜单就在手指底下,不可撤销的那项
           // 排第一位等于放到最容易误落的地方

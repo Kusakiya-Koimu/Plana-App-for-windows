@@ -9,9 +9,11 @@ import '../../generate/widgets/common.dart' show hintSnack;
 import '../gallery_output_folder.dart';
 import 'gallery_toolbar_button.dart';
 
-/// The archive folder is shared by the library overview and its image browser.
+/// Opens the same works folder from the gallery or the creation toolbar.
 class GalleryOutputFolderButton extends ConsumerStatefulWidget {
-  const GalleryOutputFolderButton({super.key});
+  const GalleryOutputFolderButton({super.key, this.canvasStyle});
+
+  final ButtonStyle? canvasStyle;
 
   @override
   ConsumerState<GalleryOutputFolderButton> createState() =>
@@ -41,14 +43,25 @@ class _GalleryOutputFolderButtonState
   @override
   Widget build(BuildContext context) {
     final opening = ref.watch(galleryOutputFolderProvider);
+    final onPressed = opening ? null : _open;
+    final label = opening ? '正在打开…' : '作品文件夹';
+    const key = ValueKey('desktop-gallery-folder');
     return Tooltip(
-      message: '自动保存：${ref.read(appStoresProvider).desktopOutput.root.path}',
-      child: GalleryToolbarButton(
-        key: const ValueKey('desktop-gallery-folder'),
-        onPressed: opening ? null : _open,
-        icon: Icons.folder_open_outlined,
-        label: opening ? '正在打开…' : '作品文件夹',
-      ),
+      message: '作品文件夹：${ref.read(appStoresProvider).desktopOutput.root.path}',
+      child: widget.canvasStyle == null
+          ? GalleryToolbarButton(
+              key: key,
+              onPressed: onPressed,
+              icon: Icons.folder_open_outlined,
+              label: label,
+            )
+          : TextButton.icon(
+              key: key,
+              style: widget.canvasStyle,
+              onPressed: onPressed,
+              icon: const Icon(Icons.folder_open_outlined, size: 18),
+              label: Text(label),
+            ),
     );
   }
 }

@@ -429,6 +429,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get generationSettings => 'Generation Settings';
 
   @override
+  String get autoSaveToWorksFolder => 'Auto-save to gallery';
+
+  @override
+  String get autoSaveToWorksFolderHint =>
+      'When on, new images are saved to the selected gallery and shown in the filmstrip. When off, the filmstrip shows history. Select Save to keep a work.';
+
+  @override
+  String get generationHistory => 'History';
+
+  @override
+  String get generationHistoryLimit => 'Generation history limit';
+
+  @override
+  String get generationHistoryLimitHint =>
+      'The oldest history images are removed when this limit is exceeded. Saved gallery works are kept.';
+
+  @override
   String get desktopPromptGuidance => 'Prompt Guidance';
 
   @override

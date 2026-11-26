@@ -180,20 +180,27 @@ class AppStores {
     final legacyOutputRoots = <Directory>[];
     final outputLocationIssues = <String>[];
     if (rootOverride == null && Platform.isWindows) {
-      legacyOutputRoots.add(outputRoot);
-      legacyOutputRoots.add(
-        legacyExecutableWorksDirectory(executablePath: executablePath),
-      );
-      outputRoot = desktopWorksDirectory(executablePath: executablePath);
-      final locations = await registerDesktopWorksRoot(root, outputRoot);
-      legacyOutputRoots.addAll(locations.previous);
-      outputLocationIssues.addAll(locations.issues);
-      try {
-        final documents = await getApplicationDocumentsDirectory();
-        legacyOutputRoots.add(legacyDesktopWorksDirectory(documents));
-      } catch (_) {
-        // The gallery is still in AppData; an unavailable old folder is not an
-        // empty gallery and must not redirect new works back to C:.
+      final customPath = prefs.get('desktop_output_directory');
+      if (customPath != null && Directory(customPath).isAbsolute) {
+        // A user-selected archive receives future exports in place.
+        // Keep it out of installation migrations in both directions.
+        outputRoot = Directory(customPath);
+      } else {
+        legacyOutputRoots.add(outputRoot);
+        legacyOutputRoots.add(
+          legacyExecutableWorksDirectory(executablePath: executablePath),
+        );
+        outputRoot = desktopWorksDirectory(executablePath: executablePath);
+        final locations = await registerDesktopWorksRoot(root, outputRoot);
+        legacyOutputRoots.addAll(locations.previous);
+        outputLocationIssues.addAll(locations.issues);
+        try {
+          final documents = await getApplicationDocumentsDirectory();
+          legacyOutputRoots.add(legacyDesktopWorksDirectory(documents));
+        } catch (_) {
+          // The gallery is still in AppData; an unavailable old folder is not an
+          // empty gallery and must not redirect new works back to C:.
+        }
       }
     }
     return AppStores._(
@@ -208,6 +215,7 @@ class AppStores {
       DesktopOutputStore(
         outputRoot,
         legacyRoots: legacyOutputRoots,
+        publicOriginal: gallery.publicOriginal,
         locationIssues: outputLocationIssues,
       ),
       saveError,

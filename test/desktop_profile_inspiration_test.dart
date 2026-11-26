@@ -1,3 +1,4 @@
+import 'package:plana_app/core/store/storage_settings.dart';
 import 'package:plana_app/features/profile/backup_page.dart';
 import 'support/pump_until.dart';
 import 'dart:io';
@@ -14,6 +15,7 @@ import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/theme/app_theme.dart';
 import 'package:plana_app/core/theme/theme_settings.dart';
 import 'package:plana_app/features/desktop/desktop_profile_page.dart';
+import 'package:plana_app/features/gallery/desktop_image_save.dart';
 import 'package:plana_app/features/gallery/save_settings.dart';
 import 'package:plana_app/features/generate/generate_state.dart';
 import 'package:plana_app/features/inspiration/tag_editor_page.dart';
@@ -299,25 +301,41 @@ void main() {
     (tester) async {
       await pumpUntilComplete(
         tester,
-        c.read(saveSettingsProvider.notifier).patch(
-          (settings) => settings.copyWith(meta: SaveMeta.custom),
-        ),
+        c
+            .read(saveSettingsProvider.notifier)
+            .patch((settings) => settings.copyWith(meta: SaveMeta.custom)),
       );
       await mount(tester, const DesktopProfilePage());
 
       Future<void> reveal(String label) => tester.scrollUntilVisible(
         find.text(label),
         300,
-        scrollable: find.descendant(
-          of: key('profile-content'),
-          matching: find.byType(Scrollable),
-        ).first,
+        scrollable: find
+            .descendant(
+              of: key('profile-content'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       TextStyle renderedStyle(String label) =>
           tester.renderObject<RenderParagraph>(find.text(label)).text.style!;
 
       final l = l10nNow;
       await section(tester, 'appearance');
+      await reveal(l.autoSaveToWorksFolder);
+      final autoSave = key('gallery-auto-save');
+      await Scrollable.ensureVisible(tester.element(autoSave), alignment: 0.5);
+      await tester.pumpAndSettle();
+      expect(c.read(desktopAutoSaveProvider), isTrue);
+      await tester.tap(autoSave);
+      await tester.pumpAndSettle();
+      expect(c.read(desktopAutoSaveProvider), isFalse);
+      await tester.tap(key('gallery-history-limit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '120');
+      await tester.tap(find.text(l.ok));
+      await tester.pumpAndSettle();
+      expect(c.read(storageSettingsProvider).value!.historyCap, 120);
       await reveal(l.publicLibraryBlocklist);
       final title = renderedStyle(l.desktopCodexHoverPreview);
       final subtitle = renderedStyle(l.desktopCodexImageHoverHint);
@@ -335,6 +353,7 @@ void main() {
         checkRow(l.copyDiagnostics, l.copyDiagnosticsHint);
       }
       await section(tester, 'generation');
+      expect(key('gallery-auto-save'), findsNothing);
       await reveal(l.customMetadata);
       checkRow(l.customMetadata, l.toolboxMetadataSource);
       await section(tester, 'dataImport');

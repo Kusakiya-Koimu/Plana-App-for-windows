@@ -184,49 +184,61 @@ void main() {
     expect(key('desktop-library-dialog'), findsOneWidget);
   }
 
-  testWidgets(
-    'picker right click and rename do not select the managed album',
-    (tester) async {
-      await withPicker(tester, () async {
-        await rightClick(tester, 'b');
-        expect(key('desktop-library-cover'), findsOneWidget);
-        expectUnchangedSelection();
-        await tester.tap(key('desktop-library-rename'));
-        await tester.pumpAndSettle();
-        final field = find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextField),
-        );
-        await tester.enterText(field, '正在创作');
-        await tester.tap(find.widgetWithText(FilledButton, '保存'));
-        await tester.pumpAndSettle();
-        expect(find.text('这个图库名称已存在'), findsOneWidget);
-        await tester.enterText(field, '重新命名');
-        await tester.tap(find.widgetWithText(FilledButton, '保存'));
-        await waitFor(
-          tester,
-          () =>
-              container.read(albumsProvider).name('b') == '重新命名' &&
-              find.byType(AlertDialog).evaluate().isEmpty,
-          'rename is persisted and the management dialog closes',
-        );
-        expect(find.text('重新命名'), findsOneWidget);
-        expectUnchangedSelection();
-        final restored = await tester.runAsync(() async {
-          final store = AlbumStore(root);
-          await store.load(liveImages: {'one', 'two', 'shared'});
-          return store.data.name('b');
-        });
-        expect(restored, '重新命名');
+  testWidgets('picker right click and rename do not select the managed album', (
+    tester,
+  ) async {
+    await withPicker(tester, () async {
+      await rightClick(tester, 'b');
+      expect(key('desktop-library-cover'), findsOneWidget);
+      expectUnchangedSelection();
+      await tester.tap(key('desktop-library-rename'));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(field, '正在创作');
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await tester.pumpAndSettle();
+      expect(find.text('这个图库名称已存在'), findsOneWidget);
+      await tester.enterText(field, '重新命名');
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await waitFor(
+        tester,
+        () =>
+            container.read(albumsProvider).name('b') == '重新命名' &&
+            find.byType(AlertDialog).evaluate().isEmpty,
+        'rename is persisted and the management dialog closes',
+      );
+      expect(find.text('重新命名'), findsOneWidget);
+      expectUnchangedSelection();
+      final restored = await tester.runAsync(() async {
+        final store = AlbumStore(root);
+        await store.load(liveImages: {'one', 'two', 'shared'});
+        return store.data.name('b');
       });
-    },
-    timeout: const Timeout(Duration(seconds: 30)),
-  );
+      expect(restored, '重新命名');
+    });
+  }, timeout: const Timeout(Duration(seconds: 30)));
 
   for (final source in ['current', 'history']) {
     testWidgets(
       'picker displays saved covers and uses the shared $source cover flow',
       (tester) async {
+        final history = await tester.runAsync(() async {
+          final entry = container
+              .read(galleryProvider.notifier)
+              .addResult(
+                bytes: _png(100, 100),
+                width: 80,
+                height: 120,
+                seed: 8,
+                history: true,
+                select: false,
+              );
+          await stores.gallery.idle;
+          return entry.id;
+        });
         await withPicker(tester, () async {
           for (final id in ['b', '']) {
             final cover = find.descendant(
@@ -258,13 +270,20 @@ void main() {
           await tester.tap(key('album-cover-$source'));
           await tester.pump(const Duration(milliseconds: 300));
           expect(key('history-image-picker'), findsOneWidget);
-          expect(key('history-image-two'), findsOneWidget);
-          expect(key('history-image-shared'), findsOneWidget);
           expect(
-            key('history-image-one'),
+            key('history-image-two'),
+            source == 'current' ? findsOneWidget : findsNothing,
+          );
+          expect(
+            key('history-image-shared'),
+            source == 'current' ? findsOneWidget : findsNothing,
+          );
+          expect(key('history-image-one'), findsNothing);
+          expect(
+            key('history-image-$history'),
             source == 'current' ? findsNothing : findsOneWidget,
           );
-          final chosen = source == 'current' ? 'two' : 'one';
+          final chosen = source == 'current' ? 'two' : history!;
           await tester.tap(key('history-image-$chosen'));
           await tester.pump(const Duration(milliseconds: 300));
           expect(key('album-cover-crop-dialog'), findsOneWidget);
@@ -281,7 +300,7 @@ void main() {
           final savedCover = container.read(albumsProvider).cover('b')!;
           final restored = await tester.runAsync(() async {
             final store = AlbumStore(root);
-            await store.load(liveImages: {'one', 'two', 'shared'});
+            await store.load(liveImages: {'one', 'two', 'shared', history!});
             return store.data.cover('b');
           });
           expect(restored!.key, savedCover.key);
@@ -391,31 +410,27 @@ void main() {
     timeout: const Timeout(Duration(seconds: 30)),
   );
 
-  testWidgets(
-    'new library retains create and choose behavior',
-    (tester) async {
-      await withPicker(tester, () async {
-        await tester.tap(key('desktop-new-album'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.descendant(
-            of: find.byType(AlertDialog),
-            matching: find.byType(TextField),
-          ),
-          '新创作集',
-        );
-        await tester.tap(find.widgetWithText(FilledButton, '保存'));
-        await waitFor(
-          tester,
-          () => key('desktop-library-dialog').evaluate().isEmpty,
-          'new library creation chooses it and closes picker',
-        );
-        final selection = container.read(desktopLibraryProvider);
-        expect(selection.automatic, isFalse);
-        expect(container.read(albumsProvider).name(selection.albumId), '新创作集');
-        expect(container.read(galleryProvider).selectedId, isNull);
-      });
-    },
-    timeout: const Timeout(Duration(seconds: 30)),
-  );
+  testWidgets('new library retains create and choose behavior', (tester) async {
+    await withPicker(tester, () async {
+      await tester.tap(key('desktop-new-album'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        '新创作集',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await waitFor(
+        tester,
+        () => key('desktop-library-dialog').evaluate().isEmpty,
+        'new library creation chooses it and closes picker',
+      );
+      final selection = container.read(desktopLibraryProvider);
+      expect(selection.automatic, isFalse);
+      expect(container.read(albumsProvider).name(selection.albumId), '新创作集');
+      expect(container.read(galleryProvider).selectedId, isNull);
+    });
+  }, timeout: const Timeout(Duration(seconds: 30)));
 }

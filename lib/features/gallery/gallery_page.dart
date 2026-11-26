@@ -18,6 +18,8 @@ import '../generate/generate_state.dart';
 import '../generate/widgets/common.dart' show hintSnack;
 import '../inpaint/inpaint_overlay.dart';
 import 'gallery_state.dart';
+import 'desktop_image_save.dart' show desktopAutoSaveProvider;
+import '../desktop/desktop_library_state.dart';
 import 'models.dart';
 import 'result_clipboard.dart';
 import 'save_settings.dart';
@@ -92,7 +94,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
 
   /// 冷启动直接停在上次选中的那一页(索引查不到就落到最新一张)。
   late final int _initialPage = () {
-    final s = ref.read(galleryViewProvider);
+    final s = ref.read(creationFilmViewProvider);
     final i = s.results.indexWhere((r) => r.id == s.selectedId);
     return i < 0 ? 0 : i;
   }();
@@ -240,7 +242,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
     if (HardwareKeyboard.instance.isControlPressed) {
       if (event is KeyDownEvent &&
           event.logicalKey == LogicalKeyboardKey.keyC) {
-        final history = ref.read(galleryViewProvider);
+        final history = ref.read(creationFilmViewProvider);
         final result = history.results
             .where((r) => r.id == history.selectedId)
             .firstOrNull;
@@ -258,7 +260,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
         ? 1
         : 0;
     if (delta == 0) return KeyEventResult.ignored;
-    final history = ref.read(galleryViewProvider);
+    final history = ref.read(creationFilmViewProvider);
     if (history.results.isEmpty) return KeyEventResult.ignored;
     final current = history.results.indexWhere(
       (r) => r.id == history.selectedId,
@@ -271,36 +273,51 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
     return KeyEventResult.handled;
   }
 
-  Widget _historyHeader(int count) => Material(
-    type: MaterialType.transparency,
-    child: InkWell(
-      key: const ValueKey('desktop-history-header'),
-      onTap: _historyOpen ? null : () => setState(() => _historyOpen = true),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: _historyOpen ? '收起历史' : '展开历史',
-              onPressed: () => setState(() => _historyOpen = !_historyOpen),
-              icon: Icon(
-                _historyOpen ? Icons.expand_more : Icons.expand_less,
-                size: 18,
-              ),
-            ),
-            Text('历史记录 · $count', style: context.texts.bodySmall),
-            if (widget.libraryControl != null)
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: widget.libraryControl!,
+  Widget _historyHeader(int count) {
+    final label = ref.watch(desktopAutoSaveProvider)
+        ? desktopLibraryLabel(
+            ref.watch(desktopLibraryProvider),
+            ref.watch(albumsProvider),
+          )
+        : context.l10n.generationHistory;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: const ValueKey('desktop-history-header'),
+        onTap: _historyOpen ? null : () => setState(() => _historyOpen = true),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: _historyOpen ? '收起缩略图' : '展开缩略图',
+                onPressed: () => setState(() => _historyOpen = !_historyOpen),
+                icon: Icon(
+                  _historyOpen ? Icons.expand_more : Icons.expand_less,
+                  size: 18,
                 ),
               ),
-          ],
+              Expanded(
+                child: Text(
+                  '$label · $count',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.texts.bodySmall,
+                ),
+              ),
+              if (widget.libraryControl != null)
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: widget.libraryControl!,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   /// 跳页只能在帧后做(build 里动 controller 会打断本帧布局)。空窗这一两帧
   /// 由 build 里的「顶图层」盖着,看不出断层。
@@ -336,7 +353,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
         ref.read(galleryResultPreviewProvider) != null) {
       return;
     }
-    final results = ref.read(galleryViewProvider).results;
+    final results = ref.read(creationFilmViewProvider).results;
     if (i < 0 || i >= results.length) return;
     ref.read(galleryProvider.notifier).select(results[i].id);
   }
@@ -403,8 +420,15 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final history = ref.watch(galleryViewProvider);
-    final scope = ref.watch(galleryBrowseAlbumProvider);
+    if (widget.desktop) {
+      ref.listen(desktopAutoSaveProvider, (previous, next) {
+        ref.read(galleryResultPreviewProvider.notifier).clear();
+      });
+    }
+    final history = ref.watch(creationFilmViewProvider);
+    final scope = widget.desktop && !ref.watch(desktopAutoSaveProvider)
+        ? 'history'
+        : ref.watch(galleryBrowseAlbumProvider);
     final preview = ref.watch(galleryResultPreviewProvider);
     final previewImage = preview == null
         ? null
@@ -454,7 +478,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
               canvasBar: CanvasActionBar.bottom,
             ),
           if (!widget.desktop) const GalleryContextBar(),
-          if (ref.watch(galleryProvider).trash.isNotEmpty)
+          if (ref.watch(galleryProvider).libraryTrash.isNotEmpty)
             TextButton.icon(
               key: const ValueKey('empty-gallery-trash'),
               onPressed: () => showGalleryTrash(context),
@@ -701,23 +725,26 @@ class _GalleryPageState extends ConsumerState<GalleryPage>
                         ),
                         Expanded(
                           child: Text(
-                            '已保存到 ${ref.watch(albumsProvider).name(preview!.target.albumId)}',
+                            previewImage.isHistoryEntry
+                                ? context.l10n.generationHistory
+                                : '已保存到 ${ref.watch(albumsProvider).name(preview!.target.albumId)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        TextButton(
-                          onPressed: () => ref
-                              .read(albumsProvider.notifier)
-                              .browse(
-                                ref
-                                        .read(albumsProvider)
-                                        .exists(preview.target.albumId)
-                                    ? preview.target.albumId
-                                    : null,
-                              ),
-                          child: Text(l10nNow.desktopBrowseGallery),
-                        ),
+                        if (!previewImage.isHistoryEntry)
+                          TextButton(
+                            onPressed: () => ref
+                                .read(albumsProvider.notifier)
+                                .browse(
+                                  ref
+                                          .read(albumsProvider)
+                                          .exists(preview!.target.albumId)
+                                      ? preview.target.albumId
+                                      : null,
+                                ),
+                            child: Text(l10nNow.desktopBrowseGallery),
+                          ),
                       ],
                     ),
                   ),
@@ -769,7 +796,7 @@ class _ResultPage extends ConsumerWidget {
     // 按住对比只作用在**当前这张**上:PageView 会把左右邻页也建出来,
     // 不判一下的话邻页也跟着换图(看不见,但白解码)。
     final selected =
-        ref.watch(galleryViewProvider).selectedId == result.id ||
+        ref.watch(creationFilmViewProvider).selectedId == result.id ||
         ref.watch(galleryResultPreviewProvider)?.imageId == result.id;
     final comparison = selected ? ref.watch(comparePreviewProvider) : null;
     final image = _ZoomableImage(

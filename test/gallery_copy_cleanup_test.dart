@@ -213,7 +213,7 @@ void main() {
       await Directory(png.path).create(); // Portable locked-file surrogate.
       expect(await gallery.deleteResultsVerified([original.id]), isEmpty);
       expect(c.read(galleryProvider).results.single.id, original.id);
-      expect(await stores.gallery.readImage(original.id), bytes);
+      expect(await stores.gallery.readImage(original.id), isNull);
       expect(await File(png.path.replaceAll('.png', '.json')).exists(), isTrue);
       await Directory(png.path).delete();
       await png.writeAsBytes(bytes);
