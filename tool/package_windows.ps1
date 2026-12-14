@@ -127,6 +127,8 @@ Plana Windows $version
 2. 便携 ZIP：解压整个压缩包，打开 $packageName 文件夹，双击 plana_app_for_windows.exe。
 3. 首次使用，在「我的 → 账号与接入」配置自己的绘图服务；AI 助手按页面提示配置。
 4. $driveInstructions
+5. 如需灵感工坊，请安装 Python 3.10 或更高版本和 Node.js 18 或更高版本，
+   并确认能从 PATH 找到 pythonw.exe 和 node.exe。安装包自带素材库与抽取预设，不含个人角色库和抽卡记录。
 
 程序所需 DLL、资源和 Visual C++ 运行库已随包提供，无需安装 Flutter 或 Visual Studio。
 请保留整个程序文件夹，发送给朋友时发送 ZIP 或 -setup.exe 安装包。
@@ -159,16 +161,10 @@ source-code.zip 包含本版本 Windows 构建源码，使用程序时无需解�
     # Include matching source without local build caches, logs, personal data or SDK paths.
     $sourceStage = Join-Path $work 'source/plana-app-windows'
     New-Item -ItemType Directory -Path $sourceStage -Force | Out-Null
-    $localToolConfig = (Join-Path $projectRoot 'tool/local') + [IO.Path]::DirectorySeparatorChar
     foreach ($directory in @('lib', 'assets', 'examples', 'icons', 'installer', 'test', 'tool', 'tools', 'windows')) {
         $sourceDirectory = Join-Path $projectRoot $directory
         Get-ChildItem -LiteralPath $sourceDirectory -File -Recurse -Force |
-            Where-Object {
-                !$_.FullName.StartsWith($localToolConfig, [StringComparison]::OrdinalIgnoreCase) -and
-                    $_.Name -notlike 'client_secret*.json' -and
-                    $_.FullName -notmatch '[\\/](ephemeral|__pycache__)[\\/]' -and
-                    $_.Extension -notin @('.log', '.pyc')
-            } |
+            Where-Object { Test-PlanaSourceFile $_.FullName.Substring($projectRoot.Length + 1) } |
             ForEach-Object {
                 $relative = $_.FullName.Substring($projectRoot.Length + 1)
                 $destination = Join-Path $sourceStage $relative
@@ -189,6 +185,7 @@ Install Flutter and Visual Studio with Desktop development with C++.
 From plana-app-windows, run: flutter pub get
 Then run: powershell -ExecutionPolicy Bypass -File tool/start_windows.ps1 -BuildOnly
 For the default Google sign-in client, see WINDOWS-README.md.
+The optional Idea workshop needs Python 3.10+ (pythonw.exe) and Node.js 18+ on PATH.
 The verified build used Flutter 3.44.9 / Dart 3.12.2.
 To package the Chinese installer and portable ZIP, install Inno Setup 6.5+
 and 7-Zip, then run tool/package_windows.ps1 (see WINDOWS-README.md).

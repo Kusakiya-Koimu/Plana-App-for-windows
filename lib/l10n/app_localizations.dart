@@ -1072,6 +1072,18 @@ abstract class AppLocalizations {
   /// **'保存当前对话的请求与回复'**
   String get saveChatLogHint;
 
+  /// No description provided for @autoDisablePreviousSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动停用上一分区'**
+  String get autoDisablePreviousSection;
+
+  /// No description provided for @autoDisablePreviousSectionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用「新建分区」时，停用上一个由 AI 新建的分区，保留内容'**
+  String get autoDisablePreviousSectionHint;
+
   /// No description provided for @allowAiNegative.
   ///
   /// In zh, this message translates to:

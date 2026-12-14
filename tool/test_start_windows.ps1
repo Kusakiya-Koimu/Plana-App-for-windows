@@ -30,13 +30,15 @@ function Last-Session {
 }
 
 try {
-    foreach ($path in @("$project/tool", "$project/lib", "$sdk/bin")) {
+    foreach ($path in @("$project/tool", "$project/lib", "$project/windows/workshop", "$sdk/bin")) {
         New-Item -ItemType Directory -Path $path -Force | Out-Null
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'start_windows.ps1') -Destination $launcher
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows_runtime_files.ps1') -Destination (Join-Path $project 'tool/windows_runtime_files.ps1')
-    $realWorkspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-    Copy-Item -LiteralPath (Join-Path $realWorkspace 'start.bat') -Destination (Join-Path $fixture 'start.bat')
+    . (Join-Path $PSScriptRoot 'windows_runtime_files.ps1')
+    foreach ($name in $planaWorkshopFiles) {
+        Set-Content -LiteralPath "$project/windows/workshop/$name" -Value 'fixture v1'
+    }
     Set-Content -LiteralPath "$project/pubspec.yaml" -Value 'name: launcher_fixture'
     Set-Content -LiteralPath "$project/lib/main.dart" -Value 'fixture v1'
     Add-Type -TypeDefinition @'
@@ -82,6 +84,8 @@ copy /y "%~dp0..\fixture.exe" "build\windows\x64\runner\Release\plana_app_for_wi
 echo runtime>"build\windows\x64\runner\Release\flutter_windows.dll"
 echo snapshot>"build\windows\x64\runner\Release\data\app.so"
 echo icu>"build\windows\x64\runner\Release\data\icudtl.dat"
+if not exist "build\windows\x64\runner\Release\tools\idea" mkdir "build\windows\x64\runner\Release\tools\idea"
+copy /y "windows\workshop\*.*" "build\windows\x64\runner\Release\tools\idea\" >nul
 exit /b 0
 '@ | Set-Content -LiteralPath "$sdk/bin/flutter.bat" -Encoding ASCII
     $env:FLUTTER_ROOT = $sdk
@@ -108,16 +112,38 @@ exit /b 0
     Assert-That ($logged.Contains((-join @([char]0x8BCA, [char]0x65AD, ' stderr')))) 'UTF-8 diagnostics on stderr reach the build log'
     Invoke-Launcher -Flags @('-BuildOnly')
     Assert-That ((Count-Builds) -eq 1) 'unchanged source skips build'
-    # Exercise the actual batch entry point from an unrelated working directory.
-    Push-Location -LiteralPath $testRoot
-    try {
-        & $env:ComSpec /d /c ('call "{0}" -BuildOnly' -f (Join-Path $fixture 'start.bat')) | Out-Host
-        Assert-That ($LASTEXITCODE -eq 0) 'start.bat resolves its own directory'
-    } finally { Pop-Location }
+    # Only a full launcher workspace ships the batch wrapper above the project.
+    $batch = Join-Path $PSScriptRoot '../../start.bat'
+    if (Test-Path -LiteralPath $batch -PathType Leaf) {
+        Copy-Item -LiteralPath $batch -Destination (Join-Path $fixture 'start.bat')
+        Push-Location -LiteralPath $testRoot
+        try {
+            & $env:ComSpec /d /c ('call "{0}" -BuildOnly' -f (Join-Path $fixture 'start.bat')) | Out-Host
+            Assert-That ($LASTEXITCODE -eq 0) 'start.bat resolves its own directory'
+        } finally { Pop-Location }
+    } else {
+        Write-Host 'SKIP: optional start.bat wrapper is not part of this checkout.'
+    }
 
     Set-Content -LiteralPath "$project/lib/main.dart" -Value 'fixture v2'
     Invoke-Launcher -Flags @('-BuildOnly')
     Assert-That ((Count-Builds) -eq 2) 'source edit rebuilds'
+    Set-Content -LiteralPath "$project/windows/workshop/idea-engine.js" -Value 'fixture v2'
+    Invoke-Launcher -Flags @('-BuildOnly')
+    Assert-That ((Count-Builds) -eq 3) 'workshop-only edit rebuilds'
+    $engine = Join-Path (Split-Path $exe -Parent) 'tools/idea/idea-engine.js'
+    Assert-That ((Get-Content -LiteralPath $engine) -eq 'fixture v2') 'the updated script reaches the release'
+    Remove-Item -LiteralPath $engine
+    Invoke-Launcher -Flags @('-BuildOnly')
+    Assert-That ((Count-Builds) -eq 4) 'missing workshop script invalidates the cache'
+    Set-Content -LiteralPath "$project/windows/workshop/materials.zip" -Value 'library v2'
+    Invoke-Launcher -Flags @('-BuildOnly')
+    Assert-That ((Count-Builds) -eq 5) 'material library edit rebuilds'
+    $library = Join-Path (Split-Path $exe -Parent) 'tools/idea/materials.zip'
+    Assert-That ((Get-Content -LiteralPath $library) -eq 'library v2') 'the updated library reaches the release'
+    Remove-Item -LiteralPath $library
+    Invoke-Launcher -Flags @('-BuildOnly')
+    Assert-That ((Count-Builds) -eq 6) 'missing material library invalidates the cache'
     Add-Content -LiteralPath "$project/pubspec.yaml" -Value '# dependency change'
     Invoke-Launcher -Flags @('-BuildOnly')
     Assert-That (@(Get-Content -LiteralPath $trace | Where-Object { $_ -eq 'pub' }).Count -eq 2) 'dependency edit resolves packages again'

@@ -10,8 +10,8 @@ import '../l10n/l10n.dart';
 /// `android:label` 一起改 —— 那个是桌面图标下的名字,读不到 Dart 常量。
 const kAppName = 'Plana app for windows';
 const kAppTagline = 'NovelAI 桌面创作端';
-const kAppVersion = '1.2.6-windows.69';
-const kAppBuild = '89';
+const kAppVersion = '1.2.6-windows.70';
+const kAppBuild = '90';
 
 /// 桌面正式版沿用 -windows.N 编号。关于页与更新检查使用相同的发布渠道。
 bool isPrereleaseVersion(String version) {

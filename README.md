@@ -20,11 +20,17 @@
 ## 项目状态
 
 本项目基于 [Plana App](https://github.com/mc5024/Plana-App) 开发 Windows 桌面适配，并选择性同步 [shenghuo2/Plana-App-Desktop](https://github.com/shenghuo2/Plana-App-Desktop) 的桌面功能与修复。
-当前版本为 **1.2.6-windows.69（构建 89）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.69) · [更新说明](CHANGELOG.md)
+最新正式版为 **1.2.6-windows.69（构建 89）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.69) · [更新说明](CHANGELOG.md)
+
+当前源码为 **1.2.6-windows.70（构建 90，测试版）**。星座牌支持沿用或新建画布，写词和绘制都遵循「助手设置 → 生成 → 导入方式」。启用流式生成且服务支持时，详情页会逐步显示绘制预览。[查看测试版改动](CHANGELOG.md)
 
 - `main` 与 `Plana-app-for-windows`：Windows 桌面源码；已发布版本对应的源码以 Release 标签为准。
 - [`plana-app-gallery-optimization`](https://github.com/LiangXia979/Plana-App-for-windows/tree/plana-app-gallery-optimization)：图库优化分支。
 - Android 原版介绍与下载请前往[上游仓库](https://github.com/mc5024/Plana-App)。
+
+## 灵感工坊
+
+首次使用可选择内置素材库或导入已有的 Idea 库。新版内置 47 个分类、40 套抽取规则和 71,231 条已审核素材，其中 5,154 条为常用精选。「创意 · 画面构思」每张搭配一条构思和一项画面表现。已有库不会被自动替换。详见[工坊说明](windows/workshop/README.md)。
 
 ## 本次更新 · windows.69
 

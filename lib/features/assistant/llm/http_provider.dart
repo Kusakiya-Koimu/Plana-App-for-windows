@@ -226,6 +226,7 @@ abstract class HttpLlmProvider implements LlmProvider {
         // 没开流,或者中转不认流式:收完整段按非流式解析
         final raw = await readAll(resp);
         final json = _tryJson(raw);
+        request.usage?.observe(json);
         final text = parseResponse(json);
         if (text.isNotEmpty ||
             !stream ||
@@ -261,6 +262,7 @@ abstract class HttpLlmProvider implements LlmProvider {
           continue;
         }
         final frame = _tryJson(data);
+        request.usage?.observe(frame);
         if (frame == null) diagnostic.malformedFrames++;
         if (!terminal && frame is Map) {
           final choices = frame['choices'] ?? frame['candidates'];

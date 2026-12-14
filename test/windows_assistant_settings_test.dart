@@ -886,6 +886,15 @@ void main() {
       await tester.ensureVisible(negative);
       await tester.tap(negative);
       await tester.pumpAndSettle();
+      final rotate = find.widgetWithText(SettingRow, '自动停用上一分区');
+      expect(
+        c.read(assistantSettingsProvider).value!.disablePreviousSection,
+        isFalse,
+      );
+      await tester.ensureVisible(rotate);
+      await tester.pumpAndSettle();
+      await tester.tap(rotate);
+      await tester.pumpAndSettle();
       expect(
         c.read(assistantSettingsProvider).value!.allowEditNegative,
         isTrue,
@@ -897,6 +906,10 @@ void main() {
       expect(
         c.read(assistantSettingsProvider).value!.importTo,
         SectionImport.clear,
+      );
+      expect(
+        c.read(assistantSettingsProvider).value!.disablePreviousSection,
+        isTrue,
       );
       expect(
         c.read(assistantSettingsProvider).value!.allowEditNegative,

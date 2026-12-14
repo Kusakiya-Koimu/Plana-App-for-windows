@@ -176,11 +176,16 @@ void main() {
       expect(container.read(albumsProvider).exists(null), isTrue);
       expect(container.read(albumsProvider).ofImage('shared'), {'b'});
       final restored = await AppStores.open(rootOverride: root);
-      expect(restored.gallery.initialResults.map((r) => r.id), [
-        'shared',
-        'other',
-      ]);
-      expect(restored.albums.data.exists('a'), isFalse);
+      try {
+        expect(restored.gallery.initialResults.map((r) => r.id), [
+          'shared',
+          'other',
+        ]);
+        expect(restored.albums.data.exists('a'), isFalse);
+      } finally {
+        // The reopened stores also write to root. Finish before tearDown deletes it.
+        await restored.flushForExit();
+      }
     },
   );
 

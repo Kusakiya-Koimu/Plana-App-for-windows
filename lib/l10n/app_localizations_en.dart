@@ -543,6 +543,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Save requests and replies from this conversation.';
 
   @override
+  String get autoDisablePreviousSection => 'Disable the previous AI section';
+
+  @override
+  String get autoDisablePreviousSectionHint =>
+      'When creating a new section, turn off the previous AI-created section without deleting its contents.';
+
+  @override
   String get allowAiNegative => 'Allow AI to edit the negative prompt';
 
   @override

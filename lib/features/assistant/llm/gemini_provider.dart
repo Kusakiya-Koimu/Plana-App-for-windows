@@ -78,16 +78,17 @@ class GeminiProvider extends HttpLlmProvider {
         },
     ],
     'safetySettings': _safetySettings,
-    ...thinkFields(r.think),
+    ...thinkFields(r.think, maxOutputTokens: r.maxOutputTokens),
   };
 
   /// 3 及以后给档位,并且始终带 `includeThoughts` 让流里有思考摘要可显示;没有「关」,
   /// 落到 LOW;XHIGH 只有 Hydrogen 有。2.x 给预算,「关」是预算 0。
   @override
-  Map<String, dynamic> thinkFields(ThinkLevel level) {
+  Map<String, dynamic> thinkFields(ThinkLevel level, {int? maxOutputTokens}) {
     if (geminiThinkingOf(endpoint.model) == GeminiThinking.level) {
       return {
         'generationConfig': {
+          'maxOutputTokens': ?maxOutputTokens,
           'thinkingConfig': {
             'includeThoughts': true,
             if (level != ThinkLevel.auto)
@@ -102,19 +103,23 @@ class GeminiProvider extends HttpLlmProvider {
         },
       };
     }
-    if (level == ThinkLevel.auto) return const {};
+    if (level == ThinkLevel.auto && maxOutputTokens == null) return const {};
+    var budget = switch (level) {
+      ThinkLevel.off => 0,
+      ThinkLevel.low => 1024,
+      ThinkLevel.high => 16384,
+      ThinkLevel.ultra => 24576,
+      _ => 8192,
+    };
+    if (maxOutputTokens != null) budget = budget.clamp(0, maxOutputTokens ~/ 2);
     return {
       'generationConfig': {
-        'thinkingConfig': {
-          'thinkingBudget': switch (level) {
-            ThinkLevel.off => 0,
-            ThinkLevel.low => 1024,
-            ThinkLevel.high => 16384,
-            ThinkLevel.ultra => 24576,
-            _ => 8192,
+        'maxOutputTokens': ?maxOutputTokens,
+        if (level != ThinkLevel.auto)
+          'thinkingConfig': {
+            'thinkingBudget': budget,
+            if (level != ThinkLevel.off) 'includeThoughts': true,
           },
-          if (level != ThinkLevel.off) 'includeThoughts': true,
-        },
       },
     };
   }

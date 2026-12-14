@@ -11,11 +11,14 @@ import 'package:image/image.dart' as img;
 import 'package:plana_app/core/platform/clipboard_image.dart';
 import 'package:plana_app/core/store/app_stores.dart';
 import 'package:plana_app/core/store/prefs_store.dart';
+import 'package:plana_app/core/ui/external_image_drag.dart';
 import 'package:plana_app/features/gallery/image_transfer_button.dart';
 import 'package:plana_app/features/gallery/models.dart';
 import 'package:plana_app/features/gallery/save_settings.dart';
 import 'package:plana_app/features/gallery/widgets/gallery_image_tile.dart';
 import 'package:plana_app/features/import/image_metadata.dart';
+import 'package:plana_app/features/workshop/constellation_desk.dart';
+import 'workshop/idea_studio_screen_test.dart' show TestWorkspace;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -179,6 +182,73 @@ void main() {
         expect(img.decodeJpg(await File(path).readAsBytes()), isNotNull);
       });
       expect((selections, opens), (0, 0));
+      await pointer.up();
+      await pointer.removePointer();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  windowsTest(
+    'star artwork opens on click and exports a clean full-size drag',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1400, 900);
+      addTearDown(tester.view.reset);
+      final api = TestWorkspace();
+      final card = api.deck.first
+        ..addAll({'image': 'star-0', 'imageWidth': 128, 'imageHeight': 128});
+      final editor = TextEditingController(text: card['brief']);
+      addTearDown(editor.dispose);
+      await mount(
+        tester,
+        settings: const SaveSettings(meta: SaveMeta.clean),
+        child: ConstellationDesk(
+          cards: api.deck,
+          selected: card,
+          editor: editor,
+          locked: false,
+          newCanvas: true,
+          api: api,
+          onSelect: (_) {},
+          onReroll: (_) {},
+          action: (_, _) async {},
+          send: null,
+          image: (_) async => result.bytes!,
+          openCanvas: () {},
+          monitor: const SizedBox.shrink(),
+          notice: '',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final art = find.byType(ExternalImageDrag);
+      expect(art, findsOneWidget);
+      await tester.tap(art);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭大图'));
+      await tester.pumpAndSettle();
+      expect(calls.where((c) => c.method == 'startDrag'), isEmpty);
+      final pointer = await tester.startGesture(
+        tester.getCenter(art),
+        kind: PointerDeviceKind.mouse,
+      );
+      await pointer.moveBy(const Offset(24, 0));
+      await tester.pump();
+      await pointer.moveTo(const Offset(1410, 300));
+      await settle(tester);
+      final args =
+          calls.singleWhere((c) => c.method == 'startDrag').arguments as Map;
+      await tester.runAsync(() async {
+        final bytes = await File(args['filePath'] as String).readAsBytes();
+        final image = img.decodePng(bytes)!;
+        expect((image.width, image.height), (128, 128));
+        expect(await extractImageMetadata(bytes), isNull);
+        expect(
+          (await extractImageMetadata(result.bytes!))!.prompt,
+          'private source prompt',
+        );
+      });
+      expect(find.byType(InteractiveViewer), findsNothing);
       await pointer.up();
       await pointer.removePointer();
       await tester.pumpWidget(const SizedBox());

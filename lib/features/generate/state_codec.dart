@@ -173,6 +173,7 @@ Future<EncodedState> encodeGenerateState(
                     ],
                   if (!x.enabled) 'enabled': false,
                   if (x.artist) 'artist': true,
+                  if (x.lastAiSection) 'lastAiSection': true,
                   if (x.sources.isNotEmpty) 'sources': x.sources,
                 },
       ],
@@ -778,6 +779,7 @@ List<PromptSection> decodePromptSections(Object? raw) {
               ),
               enabled: e['enabled'] != false,
               artist: e['artist'] == true,
+              lastAiSection: e['lastAiSection'] == true,
               sources: _strings(e['sources']),
             ),
     );

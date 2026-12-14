@@ -1,6 +1,31 @@
+# Ship the worker and the public starter library only. Never enumerate a user's Idea directory.
+$planaWorkshopScripts = @(
+    'worker.py', 'migrate.py', 'idea_store.py', 'idea_native.py',
+    'constellation.py', 'constellation_clients.py', 'constellation_prompts.py', 'constellation_selection.py',
+    'idea-engine.js', 'idea-library.cjs', 'manual_engine.cjs', 'constellation_engine.cjs'
+)
+$planaWorkshopFiles = $planaWorkshopScripts + 'materials.zip'
+
+# source-code.zip is also built from extracted source, where there is no Git index.
+function Test-PlanaSourceFile([string]$RelativePath) {
+    $path = $RelativePath.Replace('\', '/')
+    if ($path -like 'windows/workshop/*') {
+        $name = $path.Substring('windows/workshop/'.Length)
+        return $name -eq 'README.md' -or $name -in $planaWorkshopFiles
+    }
+    if ($path -match '(^|/)(tool/local|ephemeral|__pycache__|external_oc|idea-workshop|codex-local|\.data-work)/') { return $false }
+    if ($path -like '*.json') {
+        return $path -in @(
+            'assets/prompts/nai45.json', 'assets/prompts/nai5.json', 'assets/t5_tokenizer.json',
+            'test/fixtures/autocomplete_parity.json', 'test/fixtures/drive_vault_v1.json'
+        )
+    }
+    return $path -notmatch '(^|/)\.env(\.|$)|\.(log|pyc|json\.gz|hive|secure|zip)$'
+}
+
 function Get-PlanaRuntimeFiles([string]$ReleaseRoot) {
     $releasePath = [IO.Path]::GetFullPath($ReleaseRoot).TrimEnd('\', '/')
-    foreach ($directory in @($releasePath, (Join-Path $releasePath 'data'))) {
+    foreach ($directory in @($releasePath, (Join-Path $releasePath 'data'), (Join-Path $releasePath 'tools'), (Join-Path $releasePath 'tools/idea'))) {
         if (Test-Path -LiteralPath $directory) {
             $item = Get-Item -LiteralPath $directory -Force
             if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
@@ -30,5 +55,10 @@ function Get-PlanaRuntimeFiles([string]$ReleaseRoot) {
     foreach ($relative in @('native_assets.json', 'data/app.so', 'data/icudtl.dat', 'data/flutter_assets')) {
         $entryPath = Join-Path $releasePath $relative
         if (Test-Path -LiteralPath $entryPath) { Read-RuntimeEntry $entryPath }
+    }
+    foreach ($name in $planaWorkshopFiles) {
+        $path = Join-Path $releasePath "tools/idea/$name"
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing workshop file: $name" }
+        Read-RuntimeEntry $path
     }
 }

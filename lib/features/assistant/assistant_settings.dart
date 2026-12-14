@@ -195,6 +195,7 @@ class AssistantSettings {
     this.inlineImage = false,
     this.autoImport = false,
     this.allowEditNegative = false,
+    this.disablePreviousSection = false,
     this.thinkLevel = ThinkLevel.auto,
     LibraryScope libraryScope = LibraryScope.local,
     this.sourceSelection,
@@ -263,6 +264,7 @@ class AssistantSettings {
   /// 默认关:拿助手当草稿本、不想动画布的人一旦被自动覆盖,丢的是他自己写的词。
   final bool autoImport;
   final bool allowEditNegative;
+  final bool disablePreviousSection;
 
   /// 自定义接口的思考等级。默认 [ThinkLevel.auto] = 不发这个字段。
   final ThinkLevel thinkLevel;
@@ -347,6 +349,7 @@ class AssistantSettings {
     bool? inlineImage,
     bool? autoImport,
     bool? allowEditNegative,
+    bool? disablePreviousSection,
     ThinkLevel? thinkLevel,
     LibraryScope? libraryScope,
     LibrarySelection? sourceSelection,
@@ -372,6 +375,8 @@ class AssistantSettings {
     inlineImage: inlineImage ?? this.inlineImage,
     autoImport: autoImport ?? this.autoImport,
     allowEditNegative: allowEditNegative ?? this.allowEditNegative,
+    disablePreviousSection:
+        disablePreviousSection ?? this.disablePreviousSection,
     thinkLevel: thinkLevel ?? this.thinkLevel,
     libraryScope:
         libraryScope ?? sourceSelection?.legacyScope ?? this.libraryScope,
@@ -404,6 +409,7 @@ class AssistantSettings {
     'inlineImage': inlineImage,
     'autoImport': autoImport,
     'allowEditNegative': allowEditNegative,
+    'disablePreviousSection': disablePreviousSection,
     'thinkLevel': thinkLevel.name,
     'libraryScope': libraryScope.name,
     if (sourceSelection != null) 'librarySources': sourceSelection!.toJson(),
@@ -434,6 +440,7 @@ class AssistantSettings {
         // 保留它「自动导入」那一半 —— 读那一半已经不存在了。
         autoImport: j['autoImport'] == true || j['alwaysCanvas'] == true,
         allowEditNegative: j['allowEditNegative'] == true,
+        disablePreviousSection: j['disablePreviousSection'] == true,
         thinkLevel:
             ThinkLevel.values.asNameMap()[j['thinkLevel']] ?? ThinkLevel.auto,
         libraryScope:

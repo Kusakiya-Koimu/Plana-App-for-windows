@@ -220,6 +220,8 @@
   "rulePresetsDesc": "プロンプトの作成に使用するルール",
   "recordUi": "記録",
   "saveChatLogHint": "現在の会話のリクエストと返信を保存します。",
+  "autoDisablePreviousSection": "前の AI セクションを自動で無効化",
+  "autoDisablePreviousSectionHint": "セクションの新規作成時に、前回 AI が作成したセクションの内容を残して無効にします。",
   "allowAiNegative": "AI が負のプロンプトを編集できるようにする",
   "allowAiNegativeHint": "インポートや直接生成に AI のグローバル負プロンプトを使用します。",
   "importDestHint": "手動インポートと自動書き込みに同じ位置を使用します。",

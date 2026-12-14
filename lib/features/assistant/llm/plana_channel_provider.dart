@@ -170,6 +170,7 @@ class PlanaChannelProvider implements LlmProvider {
         final map = payload is Map ? payload : const {};
         switch (name) {
           case 'final':
+            request.usage?.observe(map);
             diagnostic.end(
               payload is Map
                   ? DiagnosticOutcome.ok

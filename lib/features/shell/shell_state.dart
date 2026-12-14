@@ -10,6 +10,7 @@ const kTabAssistant = 2;
 const kTabInspiration = 3;
 const kTabProfile = 4;
 const kTabTools = 5;
+const kTabWorkshop = 6;
 
 /// 当前底部 tab 索引。
 /// 独立成 Provider,好让「生成完成跳图库」「缺 token 跳我的」等跨页切换。
@@ -37,5 +38,6 @@ String shellTabName(int i) => switch (i) {
   kTabInspiration => 'inspiration',
   kTabProfile => 'profile',
   kTabTools => 'tools',
+  kTabWorkshop => 'workshop',
   _ => 'unknown',
 };

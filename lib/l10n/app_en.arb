@@ -161,6 +161,8 @@
   "creationRulesUi": "Creation rules",
   "recordUi": "Logs",
   "saveChatLogHint": "Save requests and replies from this conversation.",
+  "autoDisablePreviousSection": "Disable the previous AI section",
+  "autoDisablePreviousSectionHint": "When creating a new section, turn off the previous AI-created section without deleting its contents.",
   "allowAiNegative": "Allow AI to edit the negative prompt",
   "allowAiNegativeHint": "Use the AI’s global negative prompt for imports and direct generation.",
   "importDestHint": "Manual imports and automatic writes use the same destination.",

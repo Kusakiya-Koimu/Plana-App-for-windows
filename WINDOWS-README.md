@@ -1,6 +1,8 @@
 # Plana app for windows
 
-当前版本为 **1.2.6-windows.69（构建 89）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.69) · [更新说明](CHANGELOG.md)
+最新正式版为 **1.2.6-windows.69（构建 89）**。[下载中文安装包](https://github.com/LiangXia979/Plana-App-for-windows/releases/download/v1.2.6-windows.69/Plana-Windows-1.2.6-windows.69-x64-build89-setup.exe) · [便携版与校验清单](https://github.com/LiangXia979/Plana-App-for-windows/releases/tag/v1.2.6-windows.69) · [更新说明](CHANGELOG.md)
+
+当前源码为 **1.2.6-windows.70（构建 90，测试版）**。星座牌支持沿用或新建画布，写词和绘制都遵循「助手设置 → 生成 → 导入方式」。启用流式生成且服务支持时，详情页会逐步显示绘制预览。[查看测试版改动](CHANGELOG.md)
 
 ## 本次更新 · windows.69
 

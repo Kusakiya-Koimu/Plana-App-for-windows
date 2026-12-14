@@ -189,6 +189,7 @@ class PromptSnapshot {
             'enabled': s.enabled,
             'artist': s.artist,
             if (s.sources.isNotEmpty) 'sources': s.sources,
+            if (s.lastAiSection) 'lastAiSection': true,
             if (s.foldLinks.isNotEmpty)
               'foldLinks': [for (final l in s.foldLinks) l.toJson()],
           },

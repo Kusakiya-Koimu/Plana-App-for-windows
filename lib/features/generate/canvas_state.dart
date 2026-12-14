@@ -161,19 +161,26 @@ class CanvasWorkspaceNotifier extends Notifier<CanvasWorkspace> {
   /// 新建并切过去。空白画布只沿用当前的提示词预设、出图参数(含重绘放大)、
   /// Vibe 强度归一开关和风格参考强度;词、分区、角色、参考图、LoRA、底图与
   /// 重绘都清空。
-  /// 复制则带上整组。
-  String create({bool duplicate = false}) {
+  /// 工坊可只带上当前画风和预设。复制则带上整组。
+  String create({bool duplicate = false, bool keepStyle = false}) {
     _prepareSwitch();
     final current = CanvasPrompts.of(ref.read(generateProvider));
     final id = 'canvas${state.nextId}';
+    final style = keepStyle
+        ? current.sections.where((s) => s.artist && s.enabled).firstOrNull ??
+              current.sections.where((s) => s.artist).firstOrNull
+        : null;
+    final model = current.sampling?.model;
     final prompts = duplicate
         ? current
         : CanvasPrompts(
-            promptPresetId:
-                ref
-                    .read(modelPresetMemoryProvider)[current.sampling?.model]
-                    ?.activeId ??
-                'none',
+            sections: style == null
+                ? const []
+                : [style, const PromptSection.main()],
+            promptPresetId: keepStyle
+                ? current.promptPresetId
+                : ref.read(modelPresetMemoryProvider)[model]?.activeId ??
+                      'none',
             sampling: current.sampling,
             normalizeVibe: current.normalizeVibe,
             kreaStyleRefWeight: current.kreaStyleRefWeight,

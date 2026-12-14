@@ -24,7 +24,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # 改这里必须同步改 lib/core/app_info.dart 的 kAppVersion / kAppBuild
 # (test/app_info_test.dart 会钉住,对不上直接红)。
 # GitHub 上打的 tag 用 `v1.0.0` —— 检查更新按语义化版本比 tag 与本机 versionName。
-version: 1.2.6-windows.69+89
+version: 1.2.6-windows.70+90
 
 environment:
   sdk: ^3.12.2
@@ -153,6 +153,8 @@ flutter:
     # 的真实几何(背景色 + inset 16% 前景 + 裁到中心 72dp)预合成好的
     # 256²,画出来与桌面图标一致。改图标后重跑 scratchpad/mkasset.py。
     - assets/app_icon.png
+    - assets/workshop/covers/
+    - assets/workshop/OFL.txt
     # NAI T5 词表 —— 与 web(novelai_web_ui)同一份 JSON,字节级同源拷贝。
     # token 读数与 web 逐数一致的根基,消费方 lib/core/util/nai_tokenizer.dart。
     - assets/t5_tokenizer.json
@@ -168,6 +170,11 @@ flutter:
     #
     # 换模型时记住:算子表变了要重编运行时(tools/build_ort_aar.py,见 tools/README.md)。
     - assets/models/censor_n.ort
+
+  fonts:
+    - family: Ma Shan Zheng
+      fonts:
+        - asset: assets/workshop/MaShanZheng-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

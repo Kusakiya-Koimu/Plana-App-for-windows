@@ -47,6 +47,14 @@ List<TagCategory> panelTagCats(TagLibraryState lib) => [
     if (k != kCodexTabKey && k != 'other') ?tagCategoryByWebId(k),
 ];
 
+/// 按灵感库条目 ID 预选。相同身份的不同形态只能选一个。
+/// 手动抽取允许空位随机补齐，星座牌指定角色时有最低人数。
+typedef CastSelection = ({
+  List<String> selected,
+  Map<String, String> identities,
+  int min,
+});
+
 /// 从灵感角色库选角色 —— 角色卡的头像、角色卡头的「角色库」共用。
 /// 形态照相册「移动到」那张面板:标题 + 封面卡网格,卡片就是灵感页那种竖版封面卡。
 ///
@@ -56,8 +64,14 @@ List<TagCategory> panelTagCats(TagLibraryState lib) => [
 Future<List<PickedChar>?> showCharPickSheet(
   BuildContext context, {
   int max = 1,
+  CastSelection? cast,
 }) async {
-  final picks = await _showPickSheet(context, library: false, max: max);
+  final picks = await _showPickSheet(
+    context,
+    library: false,
+    max: max,
+    cast: cast,
+  );
   return picks == null ? null : [for (final p in picks) ?p.tag];
 }
 
@@ -70,6 +84,7 @@ Future<LibraryPicks?> _showPickSheet(
   BuildContext context, {
   required bool library,
   required int max,
+  CastSelection? cast,
 }) {
   final desktop = ProviderScope.containerOf(context).read(desktopModeProvider);
   if (desktop) {
@@ -88,7 +103,7 @@ Future<LibraryPicks?> _showPickSheet(
         child: SizedBox(
           width: 980,
           height: MediaQuery.sizeOf(context).height * .9,
-          child: _PickSheet(library: library, max: max),
+          child: _PickSheet(library: library, max: max, cast: cast),
         ),
       ),
     );
@@ -97,12 +112,13 @@ Future<LibraryPicks?> _showPickSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _PickSheet(library: library, max: max),
+    builder: (_) => _PickSheet(library: library, max: max, cast: cast),
   );
 }
 
 class _PickSheet extends ConsumerStatefulWidget {
-  const _PickSheet({required this.library, required this.max});
+  const _PickSheet({required this.library, required this.max, this.cast});
+  final CastSelection? cast;
 
   /// true = 整个灵感库(可切分类 + 法典收藏);false = 只选角色。
   final bool library;
@@ -139,7 +155,28 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
   static String _tagKey(TagEntry e) => 'tag:${e.category.name}/${e.id}';
   static String _codexKey(CodexFavorite f) => 'codex:${f.key}';
 
-  bool get _multi => widget.max > 1;
+  bool get _multi => widget.max > 1 || widget.cast != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final cast = widget.cast;
+    if (cast == null) return;
+    final entries =
+        ref.read(tagLibraryProvider).value?.of(TagCategory.character) ??
+        const <TagEntry>[];
+    final byId = {for (final e in entries) e.id: e};
+    // A rule may have just reduced the limit. Let the user decide who stays.
+    for (final id in cast.selected) {
+      final e = byId[id];
+      if (e == null || !cast.identities.containsKey(id)) continue;
+      _picks[_tagKey(e)] = (
+        tag: (entry: e, preview: e.previewUrl),
+        codex: null,
+      );
+    }
+  }
+
   int get _count => _picks.length;
 
   @override
@@ -211,6 +248,12 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
   void _flip(String key, LibraryPick pick) {
     if (_picks.containsKey(key)) {
       setState(() => _picks.remove(key));
+    } else if (widget.cast != null && widget.max == 1) {
+      setState(
+        () => _picks
+          ..clear()
+          ..[key] = pick,
+      );
     } else if (!_roomFull()) {
       setState(() => _picks[key] = pick);
     }
@@ -259,7 +302,10 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
         pub,
         personalize: (entry) => lib.publicCard(entry, copyOf(entry)),
       ))
-        if (_matches(e, q) && filter.matches(e)) e,
+        if ((widget.cast?.identities.containsKey(e.id) ?? true) &&
+            _matches(e, q) &&
+            filter.matches(e))
+          e,
     ];
     int fav(TagEntry e) => e.origin == TagOrigin.favorited ? 1 : 0;
     list.sort((a, b) {
@@ -299,12 +345,38 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
     final grid = cat == null
         ? _codexGrid(desktop)
         : _tagGrid(cat, lib, desktop);
+    final cast = widget.cast;
+    final duplicate =
+        cast != null &&
+        _picks.values
+                .map((p) => cast.identities[p.tag!.entry.id])
+                .toSet()
+                .length <
+            _count;
+    final warning = _count > widget.max
+        ? '当前规则需要 ${widget.max} 位角色，请取消多选的角色。'
+        : duplicate
+        ? '同一角色只能选择一种形态，请取消重复的形态。'
+        : null;
     final confirm = FilledButton.icon(
       key: const ValueKey('quick-picker-confirm'),
-      onPressed: _count > 0 ? () => _done(_picks.values.toList()) : null,
-      icon: Icon(widget.library ? Icons.add : Icons.person_add_alt, size: 18),
+      onPressed: warning == null && _count >= (cast?.min ?? 1)
+          ? () => _done(_picks.values.toList())
+          : null,
+      icon: Icon(
+        widget.cast != null
+            ? Icons.check
+            : widget.library
+            ? Icons.add
+            : Icons.person_add_alt,
+        size: 18,
+      ),
       label: Text(
-        widget.library
+        cast != null
+            ? (_count == 0 && cast.min == 0
+                  ? '全部随机'
+                  : '确定 · $_count/${widget.max} 人')
+            : widget.library
             ? context.l10n.addLibN(_count)
             : context.l10n.addCharsN(_count),
       ),
@@ -316,7 +388,9 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
         child: Column(
           children: [
             _DesktopPickerHeader(
-              title: widget.library
+              title: widget.cast != null
+                  ? '快捷灵感库 · 选择角色（${cast!.min == widget.max ? '需选' : '最多'} ${widget.max} 人）'
+                  : widget.library
                   ? context.l10n.selectInspiration
                   : context.l10n.selectCharacter,
               tabs: tabs,
@@ -328,6 +402,8 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
                     style: context.texts.bodySmall,
                   ),
             ),
+            if (warning != null)
+              Text(warning, style: TextStyle(color: context.scheme.error)),
             Expanded(child: grid),
             if (_multi)
               _DesktopPickerFooter(
@@ -360,10 +436,12 @@ class _PickSheetState extends ConsumerState<_PickSheet> {
             ),
             const SizedBox(height: 8),
             ?filters,
+            if (warning != null)
+              Text(warning, style: TextStyle(color: context.scheme.error)),
             Expanded(child: grid),
             if (_multi)
               SelectionBar(
-                visible: _count > 0,
+                visible: _count > 0 || widget.cast != null,
                 onClear: () => setState(_picks.clear),
                 primary: confirm,
               ),

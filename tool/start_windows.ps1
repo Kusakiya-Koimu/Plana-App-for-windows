@@ -53,6 +53,9 @@ function Get-InputsHash([switch]$DependenciesOnly) {
                 $path = Join-Path $projectRoot $name
                 if (Test-Path -LiteralPath $path) { Get-ChildItem -LiteralPath $path -File -Recurse }
             }
+            foreach ($name in $planaWorkshopFiles) {
+                Get-Item -LiteralPath (Join-Path $projectRoot "windows/workshop/$name")
+            }
             foreach ($name in @('l10n.yaml', 'windows/CMakeLists.txt', 'windows/flutter/CMakeLists.txt')) {
                 $path = Join-Path $projectRoot $name
                 if (Test-Path -LiteralPath $path) { Get-Item -LiteralPath $path }

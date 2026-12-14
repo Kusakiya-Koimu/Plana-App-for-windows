@@ -157,6 +157,8 @@ GenerateState importPromptsInto(
   String sectionName = '',
   String fallbackName = 'AI',
   bool allowEditNegative = true,
+  // null 表示来自手动操作或灵感库，不参与 AI 分区的轮换。
+  bool? disablePreviousAiSection,
   bool clearNegative = false,
   PromptImportBinding binding = const PromptImportBinding(),
   void Function(PromptImportBinding)? onBinding,
@@ -165,14 +167,24 @@ GenerateState importPromptsInto(
   final dedicated = mode == SectionImport.aiSection;
   final append = mode == SectionImport.appendMain;
   final section = dedicated || mode == SectionImport.newSection;
+  final autoSection =
+      mode == SectionImport.newSection && disablePreviousAiSection != null;
+  final previous = autoSection
+      ? s.sections
+            .where((r) => r.lastAiSection && !r.isMain && !r.artist)
+            .firstOrNull
+      : null;
+  // 先排除将停用的分区再去重，否则新旧提示词共有的部分会丢失。
+  final retiring = disablePreviousAiSection == true ? previous : null;
   final target = dedicated
       ? s.sections
             .where((r) => !r.isMain && r.id == binding.sectionId)
             .firstOrNull
       : null;
-  final others = target == null
+  final excluded = target ?? retiring;
+  final others = excluded == null
       ? s.sections
-      : s.sections.where((r) => r.id != target.id).toList();
+      : s.sections.where((r) => r.id != excluded.id).toList();
   final writeNeg =
       allowEditNegative &&
       (negative.trim().isNotEmpty ||
@@ -237,6 +249,7 @@ GenerateState importPromptsInto(
     id: target?.id ?? (section ? newId() : kMainSectionId),
     name: sectionName.isNotEmpty ? sectionName : target?.name ?? fallbackName,
     enabled: target?.enabled ?? true,
+    lastAiSection: autoSection,
     artist: target?.artist ?? false,
     sources: target?.sources ?? const [],
     positive: pos,
@@ -280,7 +293,19 @@ GenerateState importPromptsInto(
     final rows = s.sections.isEmpty
         ? const [PromptSection.main()]
         : withMainRow(s.sections, s.prompt);
-    return s.copyWith(sections: [...rows, row]);
+    return s.copyWith(
+      sections: [
+        for (final r in rows)
+          if (r == previous)
+            r.copyWith(
+              lastAiSection: false,
+              enabled: retiring == null && r.enabled,
+            )
+          else
+            r,
+        row,
+      ],
+    );
   }
   if (append) {
     return _appendMainImport(s, row, posSlot!, negSlot, binding, onBinding);

@@ -64,6 +64,59 @@ void main() {
   int seq = 0;
   String id() => 'item-${seq++}';
 
+  test('rotate only the last AI row on a successful new-section write', () {
+    final original = proposalSendState(
+      canvas(),
+      first,
+      SectionImport.newSection,
+      newId: id,
+    );
+    final saved = PromptSnapshot.fromJson(PromptSnapshot.of(original).toJson());
+    final previous = saved.sections.last;
+    expect(previous.lastAiSection, isTrue);
+    final base = original.copyWith(
+      sections: [
+        previous.copyWith(name: '手动改名'),
+        ...saved.sections.take(saved.sections.length - 1),
+        const PromptSection(id: 'manual', name: 'AI', positive: 'sky'),
+      ],
+    );
+    GenerateState write(String text, {bool disable = true}) =>
+        proposalSendState(
+          base,
+          DrawProposal(positive: text),
+          SectionImport.newSection,
+          disablePreviousSection: disable,
+          newId: id,
+        );
+    final unchanged = write('sky');
+    expect(unchanged.sections.first.enabled, isTrue);
+    expect(unchanged.sections.first.lastAiSection, isTrue);
+    final keep = write('sunset', disable: false);
+    expect(keep.sections.first.enabled, isTrue);
+    expect(keep.sections.first.lastAiSection, isFalse);
+    final rotated = write('moonlight, sunset');
+    expect(rotated.sections.first.enabled, isFalse);
+    expect(rotated.sections.first.positive, previous.positive);
+    expect(rotated.sections.last.positive, contains('moonlight'));
+    expect(
+      rotated.sections.where((s) => s.lastAiSection).single,
+      rotated.sections.last,
+    );
+    expect(rotated.sections.skip(1).every((r) => r.enabled), isTrue);
+    expect(composeSections(rotated).prompt, contains('sky'));
+    expect(base.sections.first.enabled, isTrue);
+    final manual = importPromptsInto(
+      base,
+      'sunset',
+      '',
+      SectionImport.newSection,
+      newId: id,
+    );
+    expect(manual.sections.first.lastAiSection, isTrue);
+    expect(manual.sections.last.lastAiSection, isFalse);
+  });
+
   for (final mode in SectionImport.values) {
     test(
       'locked global negatives survive $mode in their source rows and in generation',

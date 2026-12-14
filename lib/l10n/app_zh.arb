@@ -170,6 +170,8 @@
   "creationRulesUi": "创作规则",
   "recordUi": "记录",
   "saveChatLogHint": "保存当前对话的请求与回复",
+  "autoDisablePreviousSection": "自动停用上一分区",
+  "autoDisablePreviousSectionHint": "使用「新建分区」时，停用上一个由 AI 新建的分区，保留内容",
   "allowAiNegative": "允许 AI 修改负面提示词",
   "allowAiNegativeHint": "允许导入和直接生成使用 AI 的全局负面提示词",
   "importDestHint": "手动导入和自动写入使用同一位置",

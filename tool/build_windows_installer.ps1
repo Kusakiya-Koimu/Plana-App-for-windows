@@ -53,10 +53,17 @@ foreach ($entry in $manifest.Files) {
 foreach ($required in @('plana_app_for_windows.exe', 'data/app.so', 'data/icudtl.dat',
     'flutter_windows.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll',
     'flutter_secure_storage_windows_plugin.dll', 'flutter_onnxruntime_plugin.dll',
-    'onnxruntime.dll', 'dartjni.dll', 'gal_plugin.dll', 'share_plus_plugin.dll',
+    'onnxruntime.dll', 'gal_plugin.dll', 'share_plus_plugin.dll',
     'url_launcher_windows_plugin.dll', 'data/flutter_assets/AssetManifest.bin',
     'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'source-code.zip', '使用说明.txt', 'licenses/INNO-SETUP-LICENSE.txt')) {
     if (!$files.ContainsKey($required)) { throw "Missing required installer file: $required" }
+}
+# Recent Flutter builds can emit an empty native asset map on Windows.
+# Keep the legacy requirement if the build has no native asset manifest.
+if (!$files.ContainsKey('dartjni.dll') -and
+    (!$files.ContainsKey('native_assets.json') -or
+     (Get-Content -LiteralPath $files['native_assets.json'].FullName -Raw -Encoding UTF8) -match 'dartjni\.dll')) {
+    throw 'Missing required installer file: dartjni.dll'
 }
 foreach ($file in @(Get-ChildItem -LiteralPath $bundle -File -Recurse -Force)) {
     $relative = $file.FullName.Substring($bundle.Length + 1).Replace('\', '/')

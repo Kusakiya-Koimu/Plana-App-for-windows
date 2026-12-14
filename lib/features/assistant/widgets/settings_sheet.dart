@@ -356,6 +356,7 @@ class _DesktopSettingsPanel extends ConsumerWidget {
                                         ),
                                       ),
                                       _negativeSetting(context, s, n),
+                                      _previousSectionSetting(context, s, n),
                                     ]),
                                     section(context.l10n.autoActionsUi, [
                                       SettingRow(
@@ -483,6 +484,19 @@ class _DesktopSettingsPanel extends ConsumerWidget {
     );
   }
 }
+
+Widget _previousSectionSetting(
+  BuildContext context,
+  AssistantSettings s,
+  AssistantSettingsNotifier n,
+) => SettingRow(
+  icon: Icons.layers_clear_outlined,
+  title: context.l10n.autoDisablePreviousSection,
+  desc: context.l10n.autoDisablePreviousSectionHint,
+  enabled: !s.noDraw,
+  value: s.disablePreviousSection,
+  onChanged: (v) => n.patch((o) => o.copyWith(disablePreviousSection: v)),
+);
 
 Widget _negativeSetting(
   BuildContext context,
@@ -613,6 +627,7 @@ class _SettingsSheet extends ConsumerWidget {
             onChanged: (v) => n.patch((o) => o.copyWith(importTo: v)),
           ),
           _negativeSetting(context, s, n),
+          _previousSectionSetting(context, s, n),
           settingSection(context, context.l10n.aiChoice),
           // 纯文本格式开着时这两项不会发生,淡显
           SettingRow(

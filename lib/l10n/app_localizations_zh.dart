@@ -502,6 +502,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get saveChatLogHint => '保存当前对话的请求与回复';
 
   @override
+  String get autoDisablePreviousSection => '自动停用上一分区';
+
+  @override
+  String get autoDisablePreviousSectionHint => '使用「新建分区」时，停用上一个由 AI 新建的分区，保留内容';
+
+  @override
   String get allowAiNegative => '允许 AI 修改负面提示词';
 
   @override

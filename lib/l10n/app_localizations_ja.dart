@@ -514,6 +514,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get saveChatLogHint => '現在の会話のリクエストと返信を保存します。';
 
   @override
+  String get autoDisablePreviousSection => '前の AI セクションを自動で無効化';
+
+  @override
+  String get autoDisablePreviousSectionHint =>
+      'セクションの新規作成時に、前回 AI が作成したセクションの内容を残して無効にします。';
+
+  @override
   String get allowAiNegative => 'AI が負のプロンプトを編集できるようにする';
 
   @override

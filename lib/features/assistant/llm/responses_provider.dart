@@ -28,6 +28,7 @@ class ResponsesProvider extends OpenAiProvider {
         },
     ],
     'stream': stream,
+    'max_output_tokens': ?r.maxOutputTokens,
     ...thinkFields(r.think),
   };
 

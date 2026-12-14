@@ -22,6 +22,10 @@ import '../../core/store/app_stores.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_settings.dart';
 import '../assistant/assistant_page.dart';
+import '../assistant/assistant_settings.dart';
+import '../assistant/widgets/intro_dialog.dart';
+import '../workshop/idea_studio_screen.dart';
+import '../../core/store/ui_prefs.dart';
 import '../assistant/assistant_state.dart';
 import '../desktop/desktop_workspace.dart';
 import '../desktop/desktop_gallery_page.dart';
@@ -291,6 +295,63 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
   }
 
+  Future<void> _sendWorkshopBrief(String brief) async {
+    await showAssistantIntro(context);
+    if (!mounted ||
+        ref.read(assistantSettingsProvider).value?.introDone != true) {
+      return;
+    }
+    final chat = ref.read(assistantProvider);
+    final assistant = ref.read(assistantProvider.notifier);
+    if (!assistant.canChangeConversation) {
+      hintSnack(context, '助手还有未完成的消息。请等当前对话处理完，再发送这张卡。');
+      return;
+    }
+    final mode = ref.read(uiPrefsProvider).workshopChatMode;
+    switch (mode) {
+      case WorkshopChatMode.current:
+        break;
+      case WorkshopChatMode.newChat:
+        if (chat.temporary && !chat.isEmpty) {
+          final leave = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('结束临时对话并新建对话？'),
+              content: const Text('当前临时聊天不会保存。若要保留上下文，可以取消并选择「临时对话」继续发送。'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('结束并新建'),
+                ),
+              ],
+            ),
+          );
+          if (!mounted || leave != true) return;
+          if (!identical(chat, ref.read(assistantProvider)) ||
+              !assistant.canChangeConversation) {
+            hintSnack(context, '助手对话已变化，请重新发送。');
+            return;
+          }
+        }
+        assistant.archiveCurrent();
+      case WorkshopChatMode.temporary:
+        if (!chat.temporary) {
+          if (!chat.isEmpty) assistant.archiveCurrent();
+          assistant.setTemporary(true);
+          if (!ref.read(assistantProvider).temporary) {
+            hintSnack(context, '暂时无法开启临时对话，请稍后重试。');
+            return;
+          }
+        }
+    }
+    ref.read(shellIndexProvider.notifier).select(kTabCreate);
+    await assistant.submit(brief);
+  }
+
   /// 切到创作页的一刻:把「AI 页导入过、还没来看」的角标熄掉。
   ///
   /// **不再在这儿弹回执**:导入本身就是用户在结果卡上点的,当场已经弹过一次
@@ -303,7 +364,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final desktop = ref.watch(desktopModeProvider);
     if (desktop) SessionHistory.current?.observeBuiltTab(shellTabName(index));
     // 导航入口可配置，页面的逻辑下标保持固定：
-    // 移动端仍为五页，桌面工具箱追加为第六页，跨页跳转继续使用 kTab*。
+    // 移动端仍为五页，桌面追加工具箱和灵感工坊，跨页跳转继续使用 kTab*。
     // 只在画底栏和读回点击时做一次映射 —— 把下标也跟着挪的话,
     // 「生成完跳图库」「缺 token 跳我的」这些调用点全得判一遍开关。
     final showAi = ref.watch(
@@ -322,6 +383,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       kTabGallery,
       if (showAi) kTabAssistant,
       kTabInspiration,
+      if (desktop) kTabWorkshop,
       if (showTools) kTabTools,
       kTabProfile,
     ];
@@ -486,6 +548,10 @@ class _AppShellState extends ConsumerState<AppShell> {
         showTools
             ? DesktopToolsPage(key: _toolsKey, active: index == kTabTools)
             : const SizedBox.shrink(),
+        IdeaStudioScreen(
+          active: index == kTabWorkshop,
+          sendBrief: showAi ? _sendWorkshopBrief : null,
+        ),
       ];
       final labels = [
         context.l10n.tabCreate,
@@ -494,6 +560,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         context.l10n.tabInspiration,
         context.l10n.tabProfile,
         context.l10n.toolbox,
+        switch (Localizations.localeOf(context).languageCode) {
+          'en' => 'Idea Workshop',
+          'ja' => 'アイデア工房',
+          _ => '灵感工坊',
+        },
       ];
       const icons = [
         Icons.draw_outlined,
@@ -502,6 +573,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         Icons.lightbulb_outline,
         Icons.person_outline,
         Icons.handyman_outlined,
+        Icons.style_outlined,
       ];
       return Scaffold(
         body: Column(

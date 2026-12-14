@@ -47,6 +47,31 @@ try {
     Expect-Rejection 'Changed payload rejected' '*integrity check failed*'
     Copy-Item -LiteralPath (Join-Path $source '使用说明.txt') -Destination $notice -Force
 
+    $library = 'tools/idea/materials.zip'
+    Remove-Item -LiteralPath (Join-Path $fixture $library)
+    Expect-Rejection 'Missing bundled workshop library' '*Missing workshop file: materials.zip*'
+    Copy-Item -LiteralPath (Join-Path $source $library) -Destination (Join-Path $fixture $library)
+
+    $assetsPath = Join-Path $fixture 'native_assets.json'
+    if (Test-Path -LiteralPath $assetsPath) {
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $manifest.Files = @($manifest.Files | Where-Object { $_.Path -ne 'dartjni.dll' })
+        $jniPath = Join-Path $fixture 'dartjni.dll'
+        if (Test-Path -LiteralPath $jniPath) { Remove-Item -LiteralPath $jniPath }
+        '{"native-assets":{"windows_x64":{"jni":["absolute","dartjni.dll"]}}}' |
+            Set-Content -LiteralPath $assetsPath -Encoding UTF8
+        $entry = $manifest.Files | Where-Object { $_.Path -eq 'native_assets.json' }
+        $entry.Bytes = (Get-Item -LiteralPath $assetsPath).Length
+        $entry.SHA256 = (Get-FileHash -LiteralPath $assetsPath -Algorithm SHA256).Hash
+        $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+        Expect-Rejection 'Declared JNI library missing' '*Missing required installer file: dartjni.dll*'
+        Copy-Item -LiteralPath (Join-Path $source 'native_assets.json') -Destination $fixture -Force
+        if (Test-Path -LiteralPath (Join-Path $source 'dartjni.dll')) {
+            Copy-Item -LiteralPath (Join-Path $source 'dartjni.dll') -Destination $fixture
+        }
+        [IO.File]::WriteAllBytes($manifestPath, $originalManifest)
+    }
+
     $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $manifest.Files = @($manifest.Files | Where-Object { $_.Path -ne 'flutter_windows.dll' })
     $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8

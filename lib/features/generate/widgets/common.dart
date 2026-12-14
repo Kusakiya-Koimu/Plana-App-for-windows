@@ -994,7 +994,11 @@ OverlayEntry? _activeToast;
 void _removeActiveToast() {
   final e = _activeToast;
   _activeToast = null;
-  if (e != null && e.mounted) e.remove();
+  // An inserted entry can still be waiting for its first frame. Conversely,
+  // mounted can stay true for the entire frame after remove().
+  e
+    ?..remove()
+    ..dispose();
 }
 
 /// 默认在顶部居中显示。传入 [atBottom] 可在底部显示同款短条。
@@ -1012,8 +1016,7 @@ void hintSnack(
   _removeActiveToast();
   late final OverlayEntry entry;
   void done() {
-    if (identical(_activeToast, entry)) _activeToast = null;
-    if (entry.mounted) entry.remove();
+    if (identical(_activeToast, entry)) _removeActiveToast();
   }
 
   entry = OverlayEntry(
@@ -1027,8 +1030,8 @@ void hintSnack(
       onDismissed: done,
     ),
   );
-  _activeToast = entry;
   overlay.insert(entry);
+  _activeToast = entry;
 }
 
 class _HintToast extends StatefulWidget {

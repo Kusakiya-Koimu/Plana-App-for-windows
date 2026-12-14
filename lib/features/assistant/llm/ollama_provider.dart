@@ -33,6 +33,7 @@ class OllamaProvider extends HttpLlmProvider {
         },
     ],
     'stream': stream,
+    if (r.maxOutputTokens case final limit?) 'options': {'num_predict': limit},
     ...thinkFields(r.think),
   };
 
