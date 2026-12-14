@@ -251,6 +251,7 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
     var aliases = (row['aliases'] as List? ?? []).join('、');
     var review = row['status'] as String? ?? 'pending';
     var people = row['minPeople'] as int? ?? 1;
+    var exactPeople = row['exactPeople'] == true;
     var note = row[material ? 'note' : 'template'] as String? ?? '';
     const excluded = {'clothing', 'events', 'format'};
     final settings = old != null && rule
@@ -349,14 +350,33 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                         ),
                         onChanged: (v) => aliases = v,
                       ),
-                      DropdownButtonFormField<int>(
-                        initialValue: people,
-                        decoration: const InputDecoration(labelText: '最低人数'),
-                        items: [
-                          for (var i = 1; i <= 6; i++)
-                            DropdownMenuItem(value: i, child: Text('$i')),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<int>(
+                              initialValue: people,
+                              decoration: InputDecoration(
+                                labelText: exactPeople ? '固定人数' : '最低人数',
+                              ),
+                              items: [
+                                for (var i = 1; i <= 6; i++)
+                                  DropdownMenuItem(value: i, child: Text('$i')),
+                              ],
+                              onChanged: (v) => people = v!,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 150,
+                            child: CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: const Text('仅限该人数'),
+                              value: exactPeople,
+                              onChanged: (v) => update(() => exactPeople = v!),
+                            ),
+                          ),
                         ],
-                        onChanged: (v) => people = v!,
                       ),
                       DropdownButtonFormField<String>(
                         initialValue: review,
@@ -439,6 +459,7 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                       'label': label.trim(),
                       'categoryIds': ids.toSet().toList(),
                       'minPeople': people,
+                      'exactPeople': exactPeople,
                       'aliases': aliases
                           .split('、')
                           .map((s) => s.trim())
@@ -799,7 +820,10 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                         : const <IdeaRow>[];
                     final subtitle = material
                         ? [
-                            if (r['minPeople'] != null && r['minPeople'] > 1)
+                            if (r['exactPeople'] == true)
+                              '仅限 ${r['minPeople']} 人'
+                            else if (r['minPeople'] != null &&
+                                r['minPeople'] > 1)
                               '至少 ${r['minPeople']} 人',
                             ...selected.map(_path),
                           ].join('  /  ')

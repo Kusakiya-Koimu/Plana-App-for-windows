@@ -10,11 +10,11 @@ from pathlib import Path
 
 from constellation_clients import HIDDEN, TEXT, ModelReplyError, array, object_type
 from constellation_prompts import STYLE_IDS, prepare_scene_fields
-from constellation_selection import CAST_GUIDANCE, KEYS, NoSelection, select_combinations
+from constellation_selection import CAST_GUIDANCE, KEYS, NoSelection, material_caption, select_combinations
 from idea_store import IdeaStore
 
 SCOPE_NAMES = {'common': '常用精选', 'reviewed': '全部已审核'}
-DRAFT = object_type(title=TEXT, shortTitle=TEXT, brief=TEXT, reason=TEXT)
+DRAFT = object_type(brief=TEXT, title=TEXT, shortTitle=TEXT, reason=TEXT)
 FRAMING = {'type':'string','enum':['portrait','landscape','square']}
 MAX_PLAN_CALLS = 7
 PLAN_TOKEN_BUDGET = 20000
@@ -40,19 +40,18 @@ def form_profiles(casts):
     return {c['id']: {'形态': c['displayName'], '设定原词': c['prompt']} for cast in casts for c in cast}
 
 
-def writing_context(approved, presets):
+def writing_context(approved, presets, *, use_preset_hint):
     variant = approved['variant']
     card = variant['card']
+    # Trial descriptions can borrow details from a rival or change a requested action.
     result = {'预设': presets[variant['rule']], '人数': card['count'],
-              '试排参考': approved['scene'], '必选素材的画面表现': approved['rendering'],
-              '复审确认的关键画面': approved['proof']}
-    if card.get('direction'):
-        result['画面要求'] = card['direction']
+              '抽中素材': [material_caption(t) for t in card['tokens']]}
+    if use_preset_hint and card.get('direction'):
+        result['预设参考'] = card['direction']
     if variant['related']:
         result['已采用的联想'] = [item['label'] for item in variant['related']]
     if card['characters']:
         result['角色'] = [c['id'] for c in card['characters']]
-        result['角色位置'] = approved['staging']
         if approved['castNote']:
             result['角色校订'] = approved['castNote']
     return result
@@ -212,9 +211,9 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
             names.extend(t['label'] for t in reversed(v['card']['tokens']))
             title = next((n for n in names if 1 <= len(n) <= 5 and n not in taken), '方案 ' + key)
             taken.add(title)
-            brief = draft['brief'].strip()
+            brief = ''.join(draft['brief'].strip().splitlines())
             if not brief:
-                raise ValueError(f'{key} 请填写创作要求。')
+                raise ValueError(f'{key} 请填写完整的中文委托。')
             branch = KEYS.index(key)+1
             cards.append(dict(id=uuid.uuid4().hex, title=title, brief=brief, sourceBrief=brief,
                 characters=v['card']['characters'], count=v['card']['count'],
@@ -226,18 +225,20 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
 
     order = {key: DRAFT for key in KEYS if key in approved}
     profiles = form_profiles(a['variant']['card']['characters'] for a in approved.values())
-    cards = decide('为已选定的素材写牌',
-        '从画面里挑一个有辨识度的细节起名。title 两到四字，另给两字备用名 shortTitle。用自然的词，如“旧相册”“潮声”，不用生造的词。'
-        'brief 是能直接交给画师的中文委托，只写可见的画面。'
-        '逐张读自己的预设和画面要求，用户要求优先。按复审确认的关键画面写，试排仅供参考。'
-        '让人不看标题也能读懂题意。让抽中的素材承担题目指定的作用，写清谁对谁做什么、物体内外或前后变化。只写本题涉及的关系。'
-        '保留构图、焦点和光线，逐项落实本牌素材和已采用的联想，不罗列标签，不借用别张牌的构思。'
-        '默认单幅，只有题意需要时才分格。同题各张从不同角度切入，避免只换道具或配色。用自然的中文，避免重复句式。'
-        'reason 用一句简短的话说明这个组合为什么好看，不重复描述画面。' +
-        ('画师只会收到 brief。用户明确指定或排除的内容也要写进每张 brief。' if options['note'] else '') +
-        ('按角色位置安排人物，有角色校订时以校订为准。' + CAST_GUIDANCE if profiles else ''),
-        {'用户要求': options['note'], **({'角色资料':profiles} if profiles else {}),
-         '已选定': {k: writing_context(a, presets) for k, a in approved.items()}},
+    instruction = (
+        '每张牌的 brief 都会单独交给画师。他只读到这一段中文。'
+        '每张开头先写全用户指定的画面内容，把各个对象放在指定位置，保留动作归属、物体状态和指定字样。'
+        '用自然的中文串成一段，可稍作改写，不单列或附抄原话。用户要求只取自同名字段，不自行添加条件。'
+        '抽选偏好只用于选牌，预设只供参考。逐张融入本牌抽中素材和已采用的联想，按人数画清人物关系和动作。'
+        '素材类别标明用途，构图、技法和光色用在画面本身。各张独立构思，不借用别张的内容，不列标签或自评。'
+        'title 取画中实际可见的细节，用自然的两到四字短语，另给两字备用名 shortTitle。'
+        'reason 用一句短话说明这个组合为什么好看，不重复描述画面。')
+    if profiles:
+        instruction += '用角色名指明动作，采纳角色校订。原词只用于核对。除换装或题目指定外，不列服饰清单，只点出和动作相关的特征。' + CAST_GUIDANCE
+    cards = decide('为已选定的素材写牌', instruction,
+        {**({'角色资料':profiles} if profiles else {}),
+         '已选定': {k: writing_context(a, presets, use_preset_hint=not options['note']) for k, a in approved.items()},
+         '用户要求':options['note']},
         object_type(**order), finish, max_output=3800, reserve=False)
 
     for card in cards:

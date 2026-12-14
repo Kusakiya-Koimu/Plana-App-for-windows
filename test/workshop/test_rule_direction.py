@@ -130,7 +130,7 @@ class RuleDirectionTest(unittest.TestCase):
             self.assertTrue(all(v['card']['tokens'][0]['requiredBy'] for v in groups))
             request = selection_view({'A':groups}, dict(note=self.note, cast=[]), {rule:rule})
             self.assertEqual(request['用户要求'], self.note)
-            self.assertEqual(request.get('各配置的画面要求（用户要求优先）', {}),
+            self.assertEqual(request.get('各配置的预设参考', {}),
                              {1:self.direction} if rule == 'r' else {})
 
     def test_same_material_can_serve_two_different_rules_but_not_repeat_across_scopes(self):
@@ -152,7 +152,8 @@ class RuleDirectionTest(unittest.TestCase):
                         direction=self.direction if i < 2 else '递给画外的人。')
             variants.append(dict(card=card, rule='r' if i < 2 else 'old', scope='common', related=[]))
         data = selection_view({'共用':variants}, dict(note=''), {'r':'倒影','old':'告别'})
-        self.assertEqual(data['各配置的画面要求（用户要求优先）'], {1:self.direction, 2:'递给画外的人。'})
+        self.assertEqual(data['用户要求'], '')
+        self.assertEqual(data['各配置的预设参考'], {1:self.direction, 2:'递给画外的人。'})
         self.assertEqual([row[1] for row in data['候选']['共用']], [1,1,2])
         self.assertEqual([row[-1] for row in data['候选']['共用']], [[1],[2],[3]])
 

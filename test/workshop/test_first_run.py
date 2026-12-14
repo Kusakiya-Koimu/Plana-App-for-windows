@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'windows/workshop'))
+from idea_store import DEFAULT_PRESETS
 from migrate import migrate
 from worker import LauncherModel, Workspace, engine
 
@@ -24,16 +25,19 @@ class FirstRunTest(unittest.TestCase):
                 'idea-library.json', 'idea-reviewed-data.json', 'idea-relations.json.gz',
                 json.loads((root/'idea-library.json').read_bytes())['catalogFile'],
             })
-            self.assertEqual(catalog['total'], 85112)
-            self.assertEqual(len(catalog['categories']), 45)
-            self.assertEqual(len(catalog['rulePresets']), 39)
+            self.assertEqual(catalog['total'], 85793)
+            self.assertEqual(len(catalog['categories']), 47)
+            self.assertEqual(len(catalog['rulePresets']), 40)
+            self.assertEqual(catalog['presets'], DEFAULT_PRESETS)
             self.assertEqual(len(catalog['presets']), 6)
+            self.assertNotIn('sceneHistory', data)
+            self.assertFalse(data['settings']['note'])
             self.assertFalse(data['favorites'])
             self.assertFalse(data['settings']['selected'])
             self.assertFalse(data['settings']['useOC'])
             self.assertFalse(data['lastResults'])
-            self.assertEqual(w.library.search({'status':'common'})['total'], 4797)
-            self.assertEqual(w.library.search({'status':'reviewed'})['total'], 65753)
+            self.assertEqual(w.library.search({'status':'common'})['total'], 5154)
+            self.assertEqual(w.library.search({'status':'reviewed'})['total'], 66077)
             self.assertEqual(w.library.search({'status':'archived'})['total'], 14562)
             state = w.manual('state', {})
             self.assertEqual(state['settings']['materialScope'], 'common')
@@ -50,6 +54,35 @@ class FirstRunTest(unittest.TestCase):
             copy = Workspace(other, LauncherModel(self.fail))
             self.assertEqual(copy.manual('state', {})['cards'], result['cards'])
 
+    def test_bundled_ideas_and_restricted_combinations_have_their_own_ranges(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)/'workshop'
+            migrate(root, builtin=True)
+            data = Workspace(root, LauncherModel(self.fail)).store.read()
+            rules = {r['id']:r['settings'] for r in data['rulePresets']}
+            scene = rules['inspiration-scenes']
+            self.assertEqual((scene['themeCount'],scene['visualCount']), (1,1))
+            self.assertEqual({key for key,v in scene['categories'].items() if v['enabled']},
+                             {'scene_ideas','composition','perspective','viewpoint','technique',
+                              'lighting','light_effects','palette'})
+            materials = data['materials']
+            self.assertEqual(sum('scene_ideas' in m['categoryIds'] for m in materials), 369)
+            self.assertEqual(sum('outfit_ideas' in m['categoryIds'] for m in materials), 76)
+            restricted = [r for r in rules.values() if r['categories'].get('restricted', {}).get('enabled')]
+            self.assertEqual(len(restricted), 10)
+            self.assertFalse(any(r.get('direction') for r in restricted))
+            combinations = {m['id']:m for m in materials
+                            if any(s.startswith('atlas18-') for s in m.get('sourceIds', []))}
+            self.assertEqual(len(combinations), 236)
+            counts = Counter()
+            for rule in restricted:
+                for mid in rule['categories']['restricted']['materialIds']:
+                    if mid in combinations:
+                        counts[mid] += 1
+                        self.assertTrue(combinations[mid]['exactPeople'])
+                        self.assertEqual(combinations[mid]['minPeople'], rule['count'])
+            self.assertEqual(counts, dict.fromkeys(combinations, 1))
+
     def test_each_bundled_rule_can_draw_in_its_supported_scopes(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)/'workshop'
@@ -64,6 +97,7 @@ class FirstRunTest(unittest.TestCase):
                 else:
                     batches['common'].append(dict(rule=rule['id'], scope='common', size=6))
                 batches['reviewed'].append(dict(rule=rule['id'], scope='reviewed', size=6))
+            self.assertEqual((len(batches['common']), len(batches['reviewed'])), (30,40))
             # A single run deduplicates identical cards across both scopes.
             for scope, group in batches.items():
                 with self.subTest(scope=scope):

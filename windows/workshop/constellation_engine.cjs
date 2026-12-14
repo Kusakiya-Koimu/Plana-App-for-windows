@@ -14,14 +14,14 @@ async function run(input) {
 
   // Two rules may tell different stories with the same cast and materials.
   // Keep duplicate detection across scopes of the same rule.
-  const signature = (rule, card) => JSON.stringify([rule, E.signature(card)]);
+  const signature = (rule, card) => [rule, E.signature(card)];
   const previous = (input.seen || []).map(s => JSON.parse(s));
 
   function settings(rule, scope, size) {
     const preset = presets.get(rule);
     if (!preset) throw Error('抽取规则已经变更，请重新选择预设。');
-    const cfg = E.applyRules(structuredClone(db.settings), preset.settings, db.categories);
-    Object.assign(cfg, {materialScope: scope, batchCount: size, varyBatch: true, selected: [],
+    const cfg = E.applyRules(db.settings, preset.settings, db.categories);
+    Object.assign(cfg, {rulePresetId: rule, materialScope: scope, batchCount: size, varyBatch: true, selected: [],
       allowPartialBatch: true, seenSignatures: previous.filter(([id]) => id === rule).map(([,s]) => s)});
     if (input.noCast) cfg.useOC = false;
     else if (input.cast.length) {
@@ -71,9 +71,18 @@ async function run(input) {
 
   if (input.batches) {
     const cards = [], seen = new Set(input.seen);
+    const cycles = new Map();
     let lastError;
     for (const {rule, scope, size} of input.batches) {
       const cfg = settings(rule, scope, size);
+      // Common and reviewed batches in this run share the same scene rotation.
+      if (cfg.categories.scene_ideas?.enabled || cfg.categories.restricted?.enabled) {
+        if (!cycles.has(rule)) {
+          const ids = cfg.seenSignatures.flatMap(s => JSON.parse(s)[2]);
+          cycles.set(rule, E.sceneCycle(cfg, [], ids));
+        }
+        cfg.sceneCycle = cycles.get(rule);
+      }
       const catalog = pool(cfg);
       let batch;
       try {
@@ -87,9 +96,11 @@ async function run(input) {
       describeRange(rule, scope, cfg, catalog);
       const start = cards.length;
       for (const card of batch) {
-        const id = signature(rule, card);
+        const entry = signature(rule, card);
+        const id = JSON.stringify(entry);
         if (seen.has(id)) continue;
         seen.add(id);
+        previous.push(entry);
         cards.push({card, rule, scope, related: [], signature: id});
       }
       events.push({kind: 'draw', count: batch.length, unique: cards.length - start,
@@ -142,7 +153,7 @@ async function run(input) {
       events.push({kind:'unavailable', rule:presets.get(base.rule).name, message:error.message});
     }
     for (const card of batch) {
-      const id = signature(base.rule, card);
+      const id = JSON.stringify(signature(base.rule, card));
       if (seen.has(id)) continue;
       seen.add(id);
       variants.push({card, signature:id, rule: base.rule, scope: base.scope, related: []});

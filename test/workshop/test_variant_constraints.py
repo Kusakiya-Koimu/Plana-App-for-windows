@@ -45,6 +45,15 @@ class VariantConstraintsTest(unittest.TestCase):
                                         cast=[], noCast=True, records=[]))
         return result['cards'][0]
 
+    def test_second_batch_excludes_signatures_accepted_in_the_same_request(self):
+        self.settings['categories']['prop']['materialIds'] = ['0']
+        self.save()
+        batches = [dict(rule='r', scope=scope, size=1) for scope in ('common', 'reviewed')]
+        result = engine(self.root, dict(batches=batches, cast=[], noCast=True, records=[]))
+        draws = [e['count'] for e in result['events'] if e['kind'] == 'draw']
+        self.assertEqual(draws, [1, 0])
+        self.assertEqual(len(result['cards']), 1)
+
     def test_small_first_batch_and_exhausted_refill(self):
         self.settings['categories']['prop']['materialIds'] = ['0', '1']
         self.save()

@@ -35,6 +35,11 @@ console.log(JSON.stringify(presets.map(p => [render(p,1,cast,'只用自然光。
                 self.assertIn('阿青的单人插画', named)
                 self.assertIn('3 人插画', unnamed)
                 self.assertNotIn('无', unnamed)
+            for phrase in ('保留角色的外貌特征', '保留角色资料里的外貌和原服装', '保留指定角色的外貌和服装'):
+                self.assertNotIn(phrase, unnamed)
+                if phrase in preset['template']:
+                    self.assertIn(phrase, named)
+            self.assertNotIn('{oc:', named + unnamed)
             self.assertIn('green eyes', named)
             self.assertIn('只用自然光。', named)
             self.assertIn('保留所选 OC', named)
@@ -44,6 +49,18 @@ console.log(JSON.stringify(presets.map(p => [render(p,1,cast,'只用自然光。
                 for forbidden in ('skill', '写词预设', '先别出图', '不要出图', '只给我提示词', '不要生成图片'):
                     self.assertNotIn(forbidden, text.lower())
                 self.assertNotRegex(text, r'\{[a-z_]+\}')
+
+    def test_oc_clause_only_applies_to_the_template(self):
+        preset = validate_preset(dict(id='custom', name='自定义', template='{scene}。{oc:照原服装画。}{note}'))
+        script = """
+const {exportText} = require('./idea-engine.js');
+const preset = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const card = {count:1, tokens:[], useOC:false, characters:[{displayName:'已取消',prompt:'old'}]};
+console.log(exportText(card, preset, '原文 {oc:保留}'));
+"""
+        result = subprocess.run(['node', '-e', script], cwd=WORKSHOP, input=json.dumps(preset),
+                                encoding='utf-8', capture_output=True, check=True)
+        self.assertEqual(result.stdout.strip(), '单人插画。原文 {oc:保留}')
 
     def test_saved_edit_only_changes_one_card_in_single_and_batch_exports(self):
         with tempfile.TemporaryDirectory() as folder:

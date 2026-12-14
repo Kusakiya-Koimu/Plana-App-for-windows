@@ -189,6 +189,40 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+  for (final width in [440.0, 1240.0]) {
+    testWidgets('edit the visual range from the preview at $width', (t) async {
+      final api = await open(t, width: width);
+      final dialog = find.byType(AlertDialog);
+      Finder inside(String label) =>
+          find.descendant(of: dialog, matching: find.text(label));
+      for (final save in [false, true]) {
+        await tap(t, find.text('画面 · 1 项'));
+        await tap(t, find.text('调整画面范围'));
+        expect(inside('只看画面'), findsOneWidget);
+        expect(inside('人物'), findsNothing);
+        expect(inside('景别'), findsOneWidget);
+        expect(inside('色彩'), findsNothing);
+        await tap(t, inside('只看画面'));
+        expect(inside('人物'), findsOneWidget);
+        await tap(t, inside('只看画面'));
+        await tap(t, find.byTooltip('查看景别候选'));
+        expect(find.text('调整画面范围'), findsNothing);
+        await tap(t, find.text('转身'));
+        await tap(t, find.text('限定 1 项'));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.pumpAndSettle();
+        expect(api.settings['categories']['viewpoint']['materialIds'], isNull);
+        await tap(t, inside(save ? '应用设置' : '取消'));
+      }
+      expect(api.settings['categories']['viewpoint']['materialIds'], ['a']);
+      expect(api.settings['categories']['actions']['enabled'], isTrue);
+      expect(api.settings['selected'], ['sample-b']);
+      expect(api.settings['visualCount'], 1);
+      expect(api.actions.where((v) => v == 'manual/settings'), hasLength(1));
+      expect(t.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'preview reads real candidates and a confirmed limit is still a draft until apply',
     (t) async {

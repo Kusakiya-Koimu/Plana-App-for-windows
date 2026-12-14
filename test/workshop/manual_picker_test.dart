@@ -107,6 +107,8 @@ void main() {
     );
     expect(find.text('41–41 / 41'), findsOneWidget);
     expect(find.text('已选 · 月光'), findsOneWidget);
+    expect(find.byTooltip('月光'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('已选 · 月光')).maxLines, 2);
     expect(outcome, isNull);
     await tap('换一项');
     expect(api.requests.last['skip'], 'moon');

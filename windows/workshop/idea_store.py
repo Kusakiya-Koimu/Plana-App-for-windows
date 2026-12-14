@@ -5,6 +5,7 @@ import copy, hashlib, json, math, os, re, threading, time, unicodedata, uuid
 
 SCHEMA = 'idea-library/v1'
 MAX_BYTES = 64 * 1024 * 1024
+MAX_ALIAS_LENGTH = 240
 LOCK = threading.RLock()
 
 class IdeaInvalid(ValueError): pass
@@ -30,9 +31,9 @@ def atomic(path, data):
 DEFAULT_PRESETS = [
     {'id': 'brief', 'name': '按素材清单画', 'template': '帮我画一张{scene}。\n\n主题：{themes}\n画面表现：{visuals}\n{note}\n\n{character_prompts}'},
     {'id': 'sentence', 'name': '一句话委托', 'template': '帮我画一张{scene}，主题是「{themes}」，画面表现参考「{visuals}」。\n{note}\n\n{character_prompts}'},
-    {'id': 'skill', 'name': '自由构图（可换装）', 'template': '帮我画一张{scene}，把「{themes}」和「{visuals}」自然地用在同一个画面里。选择一个最有创意的瞬间来进行创作。\n\n保留角色的外貌特征，服装可以随场景调整，动作和表情也由你来设计。\n{note}\n\n{character_prompts}'},
-    {'id': 'keep-outfit', 'name': '自由构图（保留原服装）', 'template': '帮我绘制一张{scene}。围绕「{themes}」来画，画面表现参考「{visuals}」。请保留角色资料里的外貌和原服装，选一个自然的动作和能看清动作的角度。\n{note}\n\n{character_prompts}'},
-    {'id': 'discuss-compositions', 'name': '帮我选构图并画出来', 'template': '帮我画一张{scene}，主题是「{themes}」，画面表现参考「{visuals}」。思考最合适的视角、角色动作和视觉重点，绘制你觉得最好的构图方案。保留指定角色的外貌和服装。\n{note}\n\n{character_prompts}'},
+    {'id': 'skill', 'name': '自由构图（可换装）', 'template': '帮我画一张{scene}，把「{themes}」和「{visuals}」自然地用在同一个画面里。选择一个最有创意的瞬间来进行创作。\n\n{oc:保留角色的外貌特征，}服装可以随场景调整，动作和表情也由你来设计。\n{note}\n\n{character_prompts}'},
+    {'id': 'keep-outfit', 'name': '自由构图（保留原服装）', 'template': '帮我绘制一张{scene}。围绕「{themes}」来画，画面表现参考「{visuals}」。{oc:请保留角色资料里的外貌和原服装，}选一个自然的动作和能看清动作的角度。\n{note}\n\n{character_prompts}'},
+    {'id': 'discuss-compositions', 'name': '帮我选构图并画出来', 'template': '帮我画一张{scene}，主题是「{themes}」，画面表现参考「{visuals}」。思考最合适的视角、角色动作和视觉重点，绘制你觉得最好的构图方案。{oc:保留指定角色的外貌和服装。}\n{note}\n\n{character_prompts}'},
     {'id': 'material-composition', 'name': '按素材自由构思', 'template': '请结合以下素材自由构思插画并绘制。\n\n主题素材：{themes}\n构图、透视或技法：{visuals}\n人数：{count} 人\n使用角色：{characters}\n补充要求：{note}\n\n把素材自然地放在同一幅画里，不必逐项摆出来。角色动作放进角色框里和主提示词分开写。\n\n{character_prompts}'},
 ]
 
@@ -98,12 +99,14 @@ def validate_material(m, categories):
     if not isinstance(aliases,list) or len(aliases)>30 or not isinstance(sources,list) or len(sources)>100: raise IdeaInvalid('别名或来源列表不正确')
     people = m.get('minPeople',1)
     if type(people) is not int or not 1<=people<=6: raise IdeaInvalid('素材最低人数应为 1–6')
+    exact = m.get('exactPeople', False)
+    if type(exact) is not bool: raise IdeaInvalid('仅限该人数应为布尔值')
     group=m.get('drawGroup','')
     if group not in ('','bubble','sceneMeme'): raise IdeaInvalid('未知随机分组')
     return {**({'drawGroup':group} if group else {}),'id':text(m.get('id',uid('mat')),100), 'label':text(m.get('label'),120),
-        'categoryIds':list(dict.fromkeys(ids)), 'aliases':list(dict.fromkeys(text(a,120) for a in aliases)),
+        'categoryIds':list(dict.fromkeys(ids)), 'aliases':list(dict.fromkeys(text(a,MAX_ALIAS_LENGTH) for a in aliases)),
         'sourceIds':list(dict.fromkeys(text(s,150) for s in sources)), 'minPeople':people,
-        'note':text(m.get('note',''),2000,True)}
+        **({'exactPeople':True} if exact else {}), 'note':text(m.get('note',''),2000,True)}
 
 def keys(m): return {normalized(s) for s in [m['label']]+m.get('aliases',[]) if normalized(s)}
 
@@ -211,12 +214,12 @@ def validate_snapshot(s):
     sources={t.get('id') for t in tokens}
     for row in related:
         if not isinstance(row,dict) or text(row.get('sourceId'),100) not in sources: raise IdeaInvalid('素材联想需要对应卡上的素材')
-        text(row.get('id'),100);text(row.get('label'),120);text(row.get('tag'),120)
+        text(row.get('id'),100);text(row.get('label'),120);text(row.get('tag'),MAX_ALIAS_LENGTH)
     supplements=s.get('supplements',[])
     if not isinstance(supplements,list): raise IdeaInvalid('卡片联想补充格式错误')
     for row in supplements:
         if not isinstance(row,dict): raise IdeaInvalid('联想素材格式错误')
-        text(row.get('id'),100);text(row.get('label'),120);text(row.get('tag'),120)
+        text(row.get('id'),100);text(row.get('label'),120);text(row.get('tag'),MAX_ALIAS_LENGTH)
         if 'categoryName' in row: text(row['categoryName'],60,empty=True)
         if 'locked' in row and type(row['locked']) is not bool: raise IdeaInvalid('联想锁定状态错误')
     if not isinstance(avoided,list) or any(g not in ('bubble','sceneMeme') for g in avoided): raise IdeaInvalid('本卡暂避分组无效')
@@ -319,7 +322,12 @@ class IdeaStore:
                 existing['sourceIds']=list(dict.fromkeys(existing.get('sourceIds',[])+m['sourceIds']))
                 existing['aliases']=list(dict.fromkeys(existing.get('aliases',[])+m['aliases']+([m['label']] if normalized(m['label'])!=normalized(existing['label']) else [])))
                 if m.get('drawGroup') and not existing.get('drawGroup'): existing['drawGroup']=m['drawGroup']
-                existing['minPeople']=max(existing.get('minPeople',1),m['minPeople'])
+                minimum=max(existing.get('minPeople',1),m['minPeople'])
+                for item in (existing, m):
+                    if item.get('exactPeople') and item.get('minPeople',1)!=minimum:
+                        raise IdeaInvalid('同名素材的人数要求冲突：'+m['label'])
+                existing['minPeople']=minimum
+                if m.get('exactPeople'): existing['exactPeople']=True
                 for k in keys(existing): index[k]=existing
                 merged+=1
             else:
@@ -345,6 +353,9 @@ class IdeaStore:
             if catalog_changed: data['materials']=copy.deepcopy(data['materials'])
             if action=='workspace':
                 data['settings']=validate_settings(body.get('settings',{}))
+                if 'sceneCycle' in body:
+                    cycle = body['sceneCycle']
+                    data.setdefault('sceneHistory', {})[text(cycle['key'], 12)] = [text(mid, 100) for mid in cycle['ids']]
                 if 'results' in body:
                     if not isinstance(body['results'],list) or len(body['results'])>50: raise IdeaInvalid('每批最多 50 条')
                     data['lastResults']=[validate_snapshot(s) for s in body['results']]

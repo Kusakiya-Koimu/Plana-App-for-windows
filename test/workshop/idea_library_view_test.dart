@@ -102,6 +102,53 @@ void main() {
     },
   );
 
+  testWidgets('material editor shows and updates an exact cast size', (
+    tester,
+  ) async {
+    final api = _Library();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: IdeaLibraryView(
+            tab: 1,
+            api: api,
+            catalog: {'categories': cats, 'revision': 5},
+            reload: () async {},
+            useRule: (_) {},
+          ),
+        ),
+      ),
+    );
+    api.calls.last.reply.complete({
+      'total': 1,
+      'rows': <IdeaRow>[
+        {
+          'id': 'pair',
+          'label': '隔窗对望',
+          'categoryIds': ['a'],
+          'minPeople': 2,
+          'exactPeople': true,
+          'status': 'common',
+        },
+      ],
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('仅限 2 人'), findsOneWidget);
+    await tester.tap(find.byTooltip('编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('固定人数'), findsOneWidget);
+    await tester.ensureVisible(find.text('仅限该人数'));
+    await tester.tap(find.text('仅限该人数'));
+    await tester.pumpAndSettle();
+    expect(find.text('最低人数'), findsOneWidget);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    final saved = api.posts['ideas/material-save']!['material'];
+    expect(saved['minPeople'], 2);
+    expect(saved['exactPeople'], isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('new rule stores the categories offered by default', (
     tester,
   ) async {

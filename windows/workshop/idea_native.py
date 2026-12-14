@@ -4,8 +4,10 @@ from idea_store import encoded, normalized
 
 
 def signature(m):
-    return encoded([m['label'], sorted(m['categoryIds']), m.get('minPeople', 1),
-                    sorted(m.get('aliases', []))]).decode()
+    fields = [m['label'], sorted(m['categoryIds']), m.get('minPeople', 1), sorted(m.get('aliases', []))]
+    if m.get('exactPeople'):
+        fields.append(True)
+    return encoded(fields).decode()
 
 
 class NativeLibrary:

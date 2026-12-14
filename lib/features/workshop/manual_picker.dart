@@ -388,10 +388,13 @@ class _ManualMaterialPickerState extends State<ManualMaterialPicker> {
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 10,
                             ),
-                            title: Text(
-                              workshopLabel(r['label']),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            title: Tooltip(
+                              message: r['label'],
+                              child: Text(
+                                workshopLabel(r['label']),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             subtitle: Text(
                               options.isEmpty
@@ -419,7 +422,7 @@ class _ManualMaterialPickerState extends State<ManualMaterialPicker> {
                           ? '共 $total 项'
                           : '已选 · ${workshopLabel(sel['label'])}',
                       style: theme.textTheme.titleSmall,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),

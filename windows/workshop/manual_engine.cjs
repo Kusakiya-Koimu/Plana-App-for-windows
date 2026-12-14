@@ -73,6 +73,8 @@ async function manual(root, action, input, oc) {
   const output = idea => idea.customBrief ?? fromTemplate(idea);
   const roster = oc?.records || [];
   const drawInfo = () => ({note:cfg.note,direction:cfg.direction,ocFingerprint:cfg.useOC ? oc.fingerprint : ''});
+  const cycle = ['deal','reroll'].includes(action)
+    ? E.sceneCycle({...cfg, sceneHistory:db.sceneHistory}, cards) : undefined;
   switch (action) {
     case 'settings': break;
     case 'rule': {
@@ -83,7 +85,7 @@ async function manual(root, action, input, oc) {
       break;
     }
     case 'deal':
-      cards = E.sampleBatch(pool(cfg),{...cfg, onReuse: () => {
+      cards = E.sampleBatch(pool(cfg),{...cfg, sceneCycle:cycle, onReuse: () => {
         message='新组合不足，已从上批复用可用组合。可放宽素材范围获得更多变化。';
       }},cards,roster).map(c=>stamp({...c,...drawInfo()}));
       break;
@@ -95,8 +97,9 @@ async function manual(root, action, input, oc) {
       const avoidGroups = [...new Set([...(card.avoidGroups||[]),...(input.avoid ? [input.avoid] : [])])];
       const usage = cfg.varyBatch ? E.materialUsage(cards.filter(c=>c!==card).flatMap(c=>c.tokens)) : null;
       cards[index] = stamp(E.carryRelated({...card,...drawInfo(), note:card.note, count:cfg.count, avoidGroups,
-        tokens:E.sample(pool(cfg),{...cfg,avoidGroups},card.tokens,Math.random,usage),useOC:cfg.useOC,
+        tokens:E.sample(pool(cfg),{...cfg,sceneCycle:cycle,avoidGroups},card.tokens,Math.random,usage),useOC:cfg.useOC,
         characters:E.ideaCast(roster, cfg, card),castLocked},card));
+      cycle?.accept(cards[index].tokens);
       break;
     }
     case 'restore-group':
@@ -179,7 +182,14 @@ async function manual(root, action, input, oc) {
       return {data:input.id ? output(snapshot()) : cards.map((c,i)=>'【Idea '+(i+1)+'】\n'+output(c)).join('\n\n')};
     default: throw Error('未知手动抽取操作。');
   }
-  return {workspace:{settings:cfg,results:cards},view:{...view(),message}};
+  // A deliberate pin can survive disabled categories. Don't carry it silently out of a restricted rule.
+  if (categories.restricted?.enabled && !cfg.categories.restricted?.enabled &&
+      cards.some(c => c.tokens.some(t => t.categoryId === 'restricted' && t.locked))) {
+    throw Error('已有锁定的限制题材素材。请先解锁这些素材，再切到普通规则或关闭限制题材。');
+  }
+  const workspace = {settings:cfg,results:cards};
+  if (cycle?.seen.size) workspace.sceneCycle = {key:cycle.key, ids:[...cycle.seen]};
+  return {workspace,view:{...view(),message}};
 }
 if (require.main === module) {
   const {action,body,oc}=JSON.parse(fs.readFileSync(0,'utf8'));

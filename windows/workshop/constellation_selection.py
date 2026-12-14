@@ -7,24 +7,24 @@ KEYS = ('A', 'B', 'C')
 BOOL = {'type': 'boolean'}
 CAST_GUIDANCE = ('按角色顺序查形态原词，身体特征、饰物和衣着以原词为准，头饰不是真耳。'
                  '用户指定的变化优先，换装预设可换衣。用景别和动作交代每位角色，不用额外人物替代。')
-LAYOUT = ('逐组按配置编号读题，只用本组的预设名、画面要求、人数、素材和角色。用户要求可调整构思，不能偷换抽中项或增减人物。'
-          '题目指定的动作、变化或空间关系必须落在抽到的对应素材上。不能另造替身，把该素材降成背景或点缀。'
-          '先想清观众必须看见什么才能认出题意。按需核对谁对谁做什么、物体的内外与遮挡、前后时刻什么变了、什么保持不变。'
-          '实物、倒影、图案不能互相冒充。默认单幅同一瞬间，只有题意需要对照或多视图时才可分格，同一人多次出现仍算一人。未限定的细节可补足。'
-          '可抽范围是摘要，未列出不等于抽不到。固定项和必抽类别不能换。')
-SCOUT = (LAYOUT + '从实际候选中选值得画的组合。先排除不合题的，再看视觉焦点、光色和构图，素材能否自然地连成一个画面。安静的日常也能精彩。'
-         '每个方向最多一组 candidate 和一个有竞争力的 rival，填本栏组号。没有对手填 0，alternative 留空。'
-         'scene 和 alternative 各用一句话试排，写出点题的动作或空间关系、机位和全部抽中项。'
-         '同题不同方向要改变机位、构图或叙事，勿只换配色或道具。需要表现多个时刻时可尝试画中画、叠影等不同方式。'
-         '没好组合的方向从 picks 省略。可全部不选。reason 用一两句说清题眼和取舍。'
-         '仅当本批无合适组合，但相同范围换一批能改善时才 retry。若全部配置都与用户硬条件冲突，如只能室内却必抽户外，直接返回 picks=[]、retry=false。')
-EDITOR = (LAYOUT + '独立复审，不默认初选通过。先判断画面本身能否说明题意，人物、物件放在一起却没发生要求的动作或关系，也算跑题。'
-          '再看缩成小图后第一眼看到什么、构图光色是否好看。跨方向比较，画法雷同优先留表现力强的，可换构图或淘汰。'
-          '候选顺序不代表优劣。accept 只给满意方案，candidate 填本方向组号。proof 用一句话写清能看出题意的关键画面，含必要修正，不照抄要求。'
-          '无法在保留素材的前提下做到就不入选。focus 简述取舍，rejected 简述落选素材的具体问题，不提组号。'
-          '部分重抽用 redraw，填想保留的组号和 locks 素材序号（从1起），需要联想才设 associate。'
-          'fresh 表示按原配置整组补抽，skip 表示放弃，两者 candidate 填 0。换掉必抽类别或固定素材才成立时直接 skip。'
-          '不入选时 proof 留空。未用的列表填空数组，允许全部放弃。')
+LAYOUT = ('候选表每行是一组。首栏是原组号，配置编号只用来查预设、范围和出镜人数。'
+          '只按“用户要求”理解用户的意图，空白就没有附加条件。用户给出的内容直接加入每幅画，无需在候选中抽到。'
+          '预设只供参考。指定角色、本行素材及出镜人数保持不变。同一人的多个视图仍算一人。'
+          '按组独立构思，不挪用其他组的内容。画清谁对谁做什么、物体关系和可见部位。')
+QUALITY = ('比较画面吸引力时，看能否一眼看出重点，动作与环境是否自然，画面表现能否突出主体。'
+           '简单也能出彩。只是互不冲突、需要生硬拼接或靠长篇解释才成立的组合可以舍弃。')
+SCOUT = (LAYOUT + QUALITY +
+         '通读候选，选出值得继续推敲且构图或叙事有区别的方向。抽选偏好按用户原意执行。'
+         '没有数量目标，允许少选或不选。不要把同一构思只换颜色、道具重复提名。可抽范围的数字是库存数量。'
+         'slot 填方向字母。candidate 填主选组号，rival 填本方向另一组有竞争力的备选，缺少合适对手就填 0。'
+         '主选不得重复，备选尽量错开。reason 简述取舍。整批平淡且换一批有望改善可返回空 picks 和 retry=true。'
+         '范围本身无法满足要求就返回空 picks 和 retry=false。')
+EDITOR = (LAYOUT + QUALITY +
+          '每行是独立的一幅画，按同一标准逐组评，不排名也不选固定数量。其他行的内容不属于用户要求。'
+          'rendering 按该组素材分别写可见细节，staging 逐人交代位置、动作。每格一个短语。'
+          'proof 用一句话描绘这一组最值得画的瞬间。focus 用一句短评指出这组最重要的优势或短板，说明判断依据。'
+          '每组各给一个 action。prefer 代表组合格外出彩，几项素材互相成就；accept 代表主体鲜明、搭配自然，单独值得画。'
+          '不必刻意保留或淘汰任何比例。没有通过的组也要写 focus，其他细节可留空，未用的列表填空数组。')
 
 
 def picked(items, positions):
@@ -66,18 +66,22 @@ def selection_view(groups, options, presets, *, ranges=None):
             rows.append(row)
         directions[key] = rows
     return {'用户要求':options['note'], **({'角色资料':profiles} if profiles else {}),
-            '抽取配置（预设、范围、人数）':{n:setup for setup,n in settings.items()},
-            **({'各配置的画面要求（用户要求优先）':suggestions} if suggestions else {}),
+            '抽取配置':{n:{'预设':name, '范围':scope, '出镜人数':count}
+                        for (name,scope,count),n in settings.items()},
+            **({'各配置的预设参考':suggestions} if suggestions else {}),
             **({'可抽范围':limits} if limits else {}),
             '每组各栏':['组号','配置编号','抽取素材'] + (['可选联想'] if has_related else []) +
                        (['角色编号'] if has_cast else []), '候选':directions}
 
 
 def shortlist(groups, slots, data, decide):
-    schema = object_type(reason=TEXT, retry=BOOL, picks=array(object_type(
-        slot={'type':'string','enum':slots}, candidate=INTEGER, scene=TEXT, rival=INTEGER, alternative=TEXT)))
+    schema = object_type(picks=array(object_type(
+        slot={'type':'string','enum':slots}, candidate=INTEGER, rival=INTEGER)), reason=TEXT, retry=BOOL)
     data['待选方向'] = list(slots)
-    instruction = SCOUT + 'slot 填待选方向字母。共用候选时不同方向主候选不能重复。分栏补抽时只能选本方向的组号。'
+    if '共用' in groups:
+        instruction = f'共用表有 {len(groups["共用"])} 组，最多提名 {len(slots)} 个方向。' + SCOUT
+    else:
+        instruction = '分栏补抽时每个方向只能选本栏组号。' + SCOUT
     if '角色资料' in data:
         instruction += CAST_GUIDANCE
 
@@ -92,77 +96,110 @@ def shortlist(groups, slots, data, decide):
             n, rival = p['candidate'], p['rival']
             if not 1 <= n <= len(table) or not 0 <= rival <= len(table) or n == rival:
                 raise ValueError(f'{k} 请选择本栏实际组号，没有对手填 0。')
-            if not p['scene'].strip() or (rival and not p['alternative'].strip()):
-                raise ValueError(f'{k} 入围组都需要画面构思。')
             if table[n-1]['signature'] in seen:
                 raise ValueError('不同方向不能重复提名同一主候选。')
             seen.add(table[n-1]['signature'])
-            nominations[k] = [(n, table[n-1], p['scene'])]
+            nominations[k] = {n:table[n-1]}
             if rival:
-                nominations[k].append((rival, table[rival-1], p['alternative']))
+                nominations[k][rival] = table[rival-1]
         if not nominations and not answer['reason'].strip():
             raise ValueError('本批落选请说明原因。')
         return nominations, answer['reason'].strip(), answer['retry']
-    return decide('初选与试排', instruction, data, schema, validate, max_output=4600)
+    return decide('初选素材组合', instruction, data, schema, validate, max_output=4600)
 
 
-def review(nominations, data, decide):
-    fields = dict(action={'type':'string','enum':['accept','redraw','fresh','skip']},
-                  proof=TEXT, focus=TEXT, rejected=TEXT, locks=array(INTEGER), associate=BOOL)
-    instruction = EDITOR + f'顶层字段为 {", ".join(nominations)}。每个方向比较后只给一个决定，不能按组分别回答。'
-    instruction += ('只有一组时选用填 1。accept 时把所选组的素材逐项填进同名的 rendering 字段，每项用二十字以内描述。'
-                    '例如素材1是看书，素材2是侧光，就分别写“双手捧书低头读”和“侧窗光落在书页上”。未选用任何一组时各项留空。')
+def staging_keys(row, card):
+    if card['characters']:
+        return [f'角色{ref}' for ref in row[-1]]
+    return [f'人物{i+1}' for i in range(card['count'])]
+
+
+def material_caption(token):
+    if token.get('categoryName'):
+        return f"{token['categoryName']}·{token['label']}"
+    return token['label']
+
+
+def review(nominations, data, decide, *, shared):
+    last_round = '最后一次补抽' in data
+    priority = ['prefer', 'accept', 'skip'] if last_round else ['prefer', 'accept', 'redraw', 'fresh', 'skip']
+    instruction = EDITOR
+    if last_round:
+        instruction += '补抽已用完，任何不值得保留的组都用 skip。'
+    else:
+        instruction += ('有值得保留的核心但搭配勉强，用 redraw，locks 填要保留的素材序号（从 1 起），需要联想才设 associate。'
+                        '整组平淡或缺乏重点，换一组更有希望时用 fresh。明确不合题且不值得继续尝试用 skip。')
     if '角色资料' in data:
-        instruction += CAST_GUIDANCE + ('staging 按角色编号填位置与动作。一个人对应一格，同一人的多个视图合写在这一格。'
-                                         '未选用的角色填空字符串。')
-    if '可选联想' in data['每组各栏']:
-        instruction += 'related 只填确实采用的可选联想序号，从1起。'
-    data['试排'] = {k: [v[2] for v in group] for k,group in nominations.items()}
-    schemas = {}
-    for key, rows in data['候选'].items():
-        variants = [v for _,v,_ in nominations[key]]
-        for row, variant in zip(rows, variants):
-            row[2] = {f'素材{i}':f"{t['categoryName']}·{t['label']}" if t.get('categoryName') else t['label']
-                      for i,t in enumerate(variant['card']['tokens'], 1)}
-        longest = max((row[2] for row in rows), key=len)
-        extra = {}
-        if '角色资料' in data:
-            cast = {f'角色{ref}':TEXT for row in rows for ref in row[-1]}
-            if cast:
-                extra['staging'] = object_type(**cast)
-        if any(v['related'] for v in variants):
-            extra['related'] = array(INTEGER)
-        schemas[key] = object_type(candidate={'type':'integer','enum':list(range(len(rows)+1))},
-                                   **fields, rendering=object_type(**dict.fromkeys(longest, TEXT)), **extra)
+        instruction += CAST_GUIDANCE
+    has_related = '可选联想' in data['每组各栏']
+    if has_related:
+        instruction += 'related 只填本组确实采用的联想序号，从 1 起。'
 
-    def validate(choices):
-        for k,a in choices.items():
-            n = a['candidate']
+    def reference(key, number):
+        return f'组{number}' if shared else f'{key}组{number}'
+
+    # Hide both the pairings and the scout's preference. Shared runners-up are assessed once.
+    entries = {}
+    for key, variants in nominations.items():
+        for row, (number, variant) in zip(data['候选'][key], variants.items()):
+            row[0] = reference(key, number)
+            row[2] = [material_caption(t) for t in variant['card']['tokens']]
+            entries[row[0]] = (row, variant)
+    rows = [row for row, _ in entries.values()]
+    shuffle(rows)
+    data['候选'] = rows
+    schemas = {}
+    for row in rows:
+        card = entries[row[0]][1]['card']
+        labels = [f"{i} {t['label']}" for i, t in enumerate(card['tokens'], 1)]
+        schemas[row[0]] = object_type(
+            rendering=object_type(**dict.fromkeys(labels, TEXT)),
+            staging=object_type(**dict.fromkeys(staging_keys(row, card), TEXT)),
+            proof=TEXT, focus=TEXT, action={'type':'string','enum':priority},
+            **({} if last_round else dict(locks=array(INTEGER), associate=BOOL)),
+            **({'related':array(INTEGER)} if has_related else {}))
+
+    def validate(answers):
+        for ref, a in answers.items():
+            _, variant = entries[ref]
             if not a['focus'].strip():
-                raise ValueError(f'{k} 请简述取舍。')
-            if a['action'] in ('skip','fresh'):
-                continue
-            if not 1 <= n <= len(nominations[k]):
-                raise ValueError(f'{k} 请填写试排表中的组号，放弃可选 skip。')
-            v = nominations[k][n-1][1]
-            card = v['card']
-            if a['action']=='redraw':
-                if any(not 1 <= i <= len(card['tokens']) for i in a['locks']):
-                    raise ValueError(f'{k} 锁定序号必须来自本组素材。')
+                raise ValueError(f'{ref} 请说明该组具体的优势或局限。')
+            if a['action'] == 'redraw':
+                size = len(variant['card']['tokens'])
+                if any(not 1 <= i <= size for i in a['locks']):
+                    raise ValueError(f'{ref} 锁定序号必须来自本组素材。')
+                # Locking every material without associations would only return the original.
+                if not a['associate'] and len(set(a['locks'])) == size:
+                    a['action'] = 'fresh'
+                    a['focus'] += '（全部素材被锁定，改为按原预设整组补抽。）'
+            if a['action'] not in ('prefer', 'accept'):
                 continue
             if not a['proof'].strip():
-                raise ValueError(f'{k} 入选请在 proof 写出如何从画面看出题意，做不到就放弃。')
-            if any(not 1 <= i <= len(v['related']) for i in a.get('related', [])):
-                raise ValueError(f'{k} 联想序号超出范围。')
-            a['rendering'] = [a['rendering'][key] for key in data['候选'][k][n-1][2]]
-            if 'staging' in a:
-                a['staging'] = [a['staging'][f'角色{ref}'] for ref in data['候选'][k][n-1][-1]]
-            for field,items in [('rendering',card['tokens']), ('staging',card['characters'])]:
-                details = a.get(field, [])
-                if len(details)!=len(items) or any(not d.strip() for d in details):
-                    raise ValueError(f'{k} 的 {field} 要逐项填写 {len(items)} 条画面证据，缺项请退回重抽。')
+                raise ValueError(f'{ref} 入选组的 proof 须写出画面，做不到就放弃。')
+            if any(not 1 <= i <= len(variant['related']) for i in a.get('related', [])):
+                raise ValueError(f'{ref} 联想序号超出范围。')
+            for field in ('rendering','staging'):
+                keys = schemas[ref]['properties'][field]['required']
+                details = [a[field][name].strip() for name in keys]
+                if not all(details):
+                    raise ValueError(f'{ref} 的 {field} 要逐项填写，缺项请改选或放弃。')
+                a[field] = details
+
+        choices = {}
+        for key, variants in nominations.items():
+            # Ties keep the scout's first choice, independently of the shuffled presentation.
+            pair = {n:answers[reference(key, n)] for n in variants}
+            number = min(pair, key=lambda n: priority.index(pair[n]['action']))
+            best = pair[number]
+            rejected = []
+            for n, other in pair.items():
+                if n != number:
+                    tie = '同档，沿用初选。' if best['action'] == other['action'] else ''
+                    rejected.append(f"第 {n} 组 · {tie}{other['focus'].strip()}")
+            choices[key] = dict(best, candidate=number, rejected=' '.join(rejected),
+                                action='accept' if best['action']=='prefer' else best['action'])
         return choices
-    return decide('独立评审', instruction, data, object_type(**schemas), validate, max_output=4600)
+    return decide('试排与独立复审', instruction, data, object_type(**schemas), validate, max_output=4600)
 
 
 def review_cast(choices, nominations, presets, note, decide):
@@ -172,17 +209,17 @@ def review_cast(choices, nominations, presets, note, decide):
         index = choice['candidate']
         if choice['action'] != 'accept':
             continue
-        _, variant, scene = nominations[key][index - 1]
+        variant = nominations[key][index]
         card = variant['card']
         if not card['characters']:
             continue
         profiles.update({c['id']:[c['displayName'], c['prompt']] for c in card['characters']})
         cards[key] = {
-            '预设': presets[variant['rule']], '画面要求': card.get('direction', ''),
+            '预设': presets[variant['rule']], '预设参考': card.get('direction', ''),
             '人数': card['count'],
             '角色': [c['id'] for c in card['characters']],
             '素材': [token['label'] for token in card['tokens']],
-            '画面表现': choice['rendering'], '试排画面': scene, '关键画面': choice['proof'], '角色位置': choice['staging'],
+            '画面表现': choice['rendering'], '关键画面': choice['proof'], '角色位置': choice['staging'],
         }
         schemas[key] = object_type(
             materials=object_type(**{f"{i} {t['label']}": object_type(how=TEXT, fits=BOOL)
@@ -222,11 +259,11 @@ def select_combinations(pool, options, presets, execute, decide, record, status,
     seeds, wishes = {}, {}
     last_reason = ''
     for round_no in (1, 2):
-        def context(table):
-            data = selection_view(table, options, presets, ranges=ranges)
-            if approved:
+        def context(table, limits=None):
+            data = selection_view(table, options, presets, ranges=limits)
+            if limits is not None and approved:
                 data['避开已定画面'] = [a['proof'] for a in approved.values()]
-            if wishes:
+            if limits is not None and wishes:
                 data['需要改善'] = wishes
             if round_no == 2:
                 data['最后一次补抽'] = '不够好就放弃，不再重抽。'
@@ -236,25 +273,21 @@ def select_combinations(pool, options, presets, execute, decide, record, status,
             record([dict(kind='decision', round=round_no, branch=KEYS.index(key)+1 if key else 0, candidate=number,
                          action=action, focus=reason, rejected=rejected)])
 
-        nominations, reason, retry = shortlist(groups, slots, context(groups), decide)
+        nominations, reason, retry = shortlist(groups, slots, context(groups, ranges), decide)
         if reason:
             log(None, 'shortlist' if nominations else 'reject', reason)
         if not nominations:
             last_reason = reason
         actions = {}
         if nominations:
-            # The independent reviewer should not know which entry was preferred.
-            primaries = {k:pairs[0] for k,pairs in nominations.items()}
-            for pairs in nominations.values():
-                shuffle(pairs)
-            finals = {k:[v for _,v,_ in pairs] for k,pairs in nominations.items()}
-            choices = review(nominations, context(finals), decide)
+            finals = {key:list(variants.values()) for key,variants in nominations.items()}
+            choices = review(nominations, context(finals), decide, shared='共用' in groups)
             cast_reviews = review_cast(choices, nominations, presets, options['note'], decide)
             signatures = {a['variant']['signature'] for a in approved.values()}
             for k, a in choices.items():
-                n, v, scene = (nominations[k][a['candidate']-1] if a['action'] in ('accept','redraw')
-                               else primaries[k])
-                seeds.setdefault(k, primaries[k][0])
+                n = a['candidate']
+                v = nominations[k][n]
+                seeds.setdefault(k, next(iter(nominations[k])))
                 card = v['card']
                 cast_review = cast_reviews.get(k, {})
                 conflicts = cast_review.get('replace', [])
@@ -270,10 +303,7 @@ def select_combinations(pool, options, presets, execute, decide, record, status,
                     signatures.add(v['signature'])
                     approved[k] = dict(
                         variant=dict(v,related=picked(v['related'],a.get('related',[]))),
-                        number=n, initial=seeds[k], round=round_no, reason=focus, scene=scene, proof=a['proof'].strip(),
-                        rendering={t['label']:detail for t,detail in zip(card['tokens'],a['rendering'])},
-                        staging={f"{i} {c['displayName']}":detail for i,(c,detail) in
-                                 enumerate(zip(card['characters'],a.get('staging',[])),1)},
+                        number=n, initial=seeds[k], round=round_no, reason=focus, proof=a['proof'].strip(),
                         castNote=cast_review.get('note','').strip())
                 else:
                     last_reason = focus
@@ -310,7 +340,7 @@ def select_combinations(pool, options, presets, execute, decide, record, status,
                 log(None, 'exhausted', '当前范围没有新组合。')
                 break
             groups = {'共用':new}
-            wishes = {k:reason for k in slots}
+            wishes = {'共用':reason}
         else:
             break
     if not approved:

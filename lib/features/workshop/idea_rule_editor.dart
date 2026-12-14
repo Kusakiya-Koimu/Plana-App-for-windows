@@ -151,11 +151,13 @@ class CategoryRules extends StatefulWidget {
     this.limits = const {},
     this.onChanged,
     this.onCandidates,
+    this.initialGroup,
   });
   final IdeaRow settings, available, limits;
   final List<IdeaRow> categories;
   final VoidCallback? onChanged;
   final ValueChanged<IdeaRow>? onCandidates;
+  final String? initialGroup;
   @override
   State<CategoryRules> createState() => _CategoryRulesState();
 }
@@ -167,7 +169,12 @@ class _CategoryRulesState extends State<CategoryRules> {
   IdeaRow get families => s.putIfAbsent('families', () => <String, dynamic>{});
   IdeaRow config(IdeaRow c) =>
       cats[c['id']] ?? {'enabled': false, 'count': 1, 'weight': 1};
-  final opened = <String>{};
+  late bool groupOnly = widget.initialGroup != null;
+  late final opened = <String>{
+    if (widget.initialGroup != null)
+      for (final c in widget.categories)
+        if (c['group'] == widget.initialGroup) 'family/${c['family'] ?? '其他'}',
+  };
   var query = '', activeOnly = false;
   void change(VoidCallback update) {
     setState(update);
@@ -400,6 +407,7 @@ class _CategoryRulesState extends State<CategoryRules> {
       groups.putIfAbsent(c['family'] ?? '其他', () => []).add(c);
     }
     bool matches(IdeaRow c) {
+      if (groupOnly && c['group'] != widget.initialGroup) return false;
       if (activeOnly && config(c)['enabled'] != true) return false;
       return query.isEmpty ||
           "${c['family']} ${c['name']} ${c['id']}".toLowerCase().contains(
@@ -425,6 +433,15 @@ class _CategoryRulesState extends State<CategoryRules> {
               ),
             ),
             const SizedBox(width: 8),
+            if (widget.initialGroup != null) ...[
+              FilterChip(
+                label: Text('只看${groupLabel(widget.initialGroup)}'),
+                showCheckmark: false,
+                selected: groupOnly,
+                onSelected: (v) => setState(() => groupOnly = v),
+              ),
+              const SizedBox(width: 8),
+            ],
             FilterChip(
               label: const Text('已启用'),
               showCheckmark: false,

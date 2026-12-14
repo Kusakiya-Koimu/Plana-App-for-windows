@@ -31,10 +31,13 @@
     return Number(setting.weight ?? 1) * (preferred && options.mode!=='category' ? 3 : 1);
   }
   function reviewSignature(m) {
-    return JSON.stringify([m.label,[...m.categoryIds].sort(),m.minPeople||1,[...(m.aliases||[])].sort()]);
+    const fields=[m.label,[...m.categoryIds].sort(),m.minPeople||1,[...(m.aliases||[])].sort()];
+    if(m.exactPeople)fields.push(true);
+    return JSON.stringify(fields);
   }
   function fitsPeople(m, count) {
-    if((m.minPeople||1)>count)return false;
+    const people=m.minPeople||1;
+    if(m.exactPeople ? count!==people : count<people)return false;
     if(!m.categoryIds.includes('quantities'))return true;
     const names=[m.label,...(m.aliases||[])];
     if(names.includes('solo')&&count!==1)return false;
@@ -220,6 +223,38 @@
   function candidates(catalog, c, options) {
     return candidateGroups(index(catalog), c, options).flatMap(([,bucket]) => bucket.members);
   }
+  // Scene identity is independent of lighting, palette and cast. Commit only
+  // accepted draws: retries, previews and held cards never advance the cycle.
+  function sceneCycle(options, previous, history) {
+    if (!options.varyBatch) return;
+    let categoryId = 'scene_ideas';
+    let key = options.count + '/' + options.materialScope;
+    if (!options.categories?.scene_ideas?.enabled) {
+      // The built-in rules mix catalog tags and curated combinations in one rotation.
+      const deck = /^plana-r18-(nude|solo|toy|touch|oral|outer|pair|yuri|bdsm|trio)$/.exec(options.rulePresetId);
+      if (!deck || !options.categories?.restricted?.enabled) return;
+      categoryId = 'restricted';
+      key = 'r18/' + deck[1] + '/' + options.count;
+    }
+    const recent = new Set(previous.flatMap(card => card.tokens.filter(t => t.categoryId === categoryId).map(t => t.id)));
+    const seen = new Set(history ?? options.sceneHistory?.[key]);
+    return {
+      categoryId, key, seen,
+      prefer(pool) {
+        const fresh = pool.filter(m => !seen.has(m.id));
+        const choices = fresh.length ? fresh : pool;
+        const other = choices.filter(m => !recent.has(m.id));
+        return other.length ? other : choices;
+      },
+      accept(tokens) {
+        for (const t of tokens) {
+          if (t.categoryId !== categoryId || t.locked) continue;
+          if (seen.has(t.id)) seen.clear();
+          seen.add(t.id);
+        }
+      }
+    };
+  }
   function sample(catalog, options, locked = [], random = Math.random, usage = null) {
     const count = integer(options.count, 1, 6, '人数');
     const taken = new Set(), result = [];
@@ -277,6 +312,7 @@
         }
         candidates=leastUsed;
       }
+      if (c.id === options.sceneCycle?.categoryId) candidates = options.sceneCycle.prefer(candidates);
       const m = choose(candidates,random);
       taken.add(norm(m.label));
       slotsByCategory.clear();
@@ -336,6 +372,7 @@
     const seen=new Set([...(options.seenSignatures || []), ...previous.map(signature)]), batch=[];
     // Manual draws prefer new combinations but can exhaust a small, hand-picked pool.
     const used = new Set();
+    const cycle = options.sceneCycle || sceneCycle(options, previous);
     const usage=options.varyBatch ? materialUsage(previous.flatMap(card=>card.tokens.filter(t=>t.locked))) : null;
     for(let slot=0;slot<size;slot++){
       const old=previous[slot];let next=null,fallback=null,reusable=null;
@@ -348,7 +385,7 @@
           const candidate={count:options.count,useOC:options.useOC!==false,
             ...(options.direction && {direction:options.direction}),
             ...(old?.avoidGroups?.length && {avoidGroups:old.avoidGroups}),
-            tokens:sample(catalog,{...options,avoidGroups:old?.avoidGroups},old?.tokens||[],random,preferUnused),
+            tokens:sample(catalog,{...options,sceneCycle:cycle,avoidGroups:old?.avoidGroups},old?.tokens||[],random,preferUnused),
             characters:ideaCast(records,options,old,random),
             castLocked:options.useOC!==false&&old?.useOC!==false&&!!old?.castLocked};
           fallback=candidate;
@@ -364,6 +401,7 @@
         if(!next && options.allowPartialBatch) return batch;
         if(!next)throw Error('本批没有足够的不同组合，请放宽素材限定或减少每批张数。');
         const key=signature(next);
+        cycle?.accept(next.tokens);
         used.add(key);seen.add(key);batch.push(carryRelated(next,old));
         if(usage)for(const t of next.tokens)if(!t.locked)usage.set(t.id,(usage.get(t.id)||0)+1);
       }catch(e){
@@ -481,7 +519,8 @@
       count:String(idea.count), characters:castNames,
       character_prompts:promptText, note:note.trim() || '无'
     };
-    let template = preset.template;
+    // Expand OC-only clauses before inserting free text, so notes and prompts stay literal.
+    let template = preset.template.replace(/\{oc:([^{}]*)\}/g, useOC ? '$1' : '');
     if (!note.trim()) template = template.replace(/^\{note\}(?:\r?\n|$)/gm, '');
     if (!castNames) template = template.replace(/^[ \t]*使用角色[：:][ \t]*\{characters\}[ \t]*(?:\r?\n|$)/gm, '');
     let result = template.replace(/\{(themes|visuals|count|characters|character_prompts|note|scene)\}/g, (_,k) => values[k]);
@@ -648,7 +687,7 @@
     return cast(records,options.count,selected,options.girlsOnly,random);
   }
   const signature = idea => JSON.stringify([idea.count,idea.useOC!==false,idea.tokens.map(t=>t.id).sort(), (idea.characters||[]).map(c=>c.id).sort()]);
-  const api = {sample, sampleBatch, pinMaterial, applyPinnedMaterials, spreadPins, cast, exportText, signature, norm, integer, index, eligibleCount,ruleSettings,applyRules,ideaCast,materialNames,materialText,reviewSignature,reviewStatus,reviewedCatalog,familyMatches,legacyVisualFamily:LEGACY_VISUAL_FAMILY};
+  const api = {sample, sampleBatch, sceneCycle, pinMaterial, applyPinnedMaterials, spreadPins, cast, exportText, signature, norm, integer, index, eligibleCount,ruleSettings,applyRules,ideaCast,materialNames,materialText,reviewSignature,reviewStatus,reviewedCatalog,familyMatches,legacyVisualFamily:LEGACY_VISUAL_FAMILY};
   Object.assign(api,{candidates,drawPreview,drawGroupNames,markRequirements,relationTags,relatedMaterials,cardRelatedMaterials,relatedSupplements,carryRelated,categoryWeight,materialUsage});
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IdeaEngine = api;

@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'windows/workshop'))
 from idea_native import signature
-from idea_store import DEFAULT_PRESETS, encoded
+from idea_store import DEFAULT_PRESETS, IdeaInvalid, encoded, validate_material, validate_snapshot
 from worker import LauncherModel, Workspace
 
 
@@ -106,6 +106,44 @@ class ManualPreviewTest(unittest.TestCase):
         self.assertEqual(self.manual('find', q='测试专用', random=True)['total'], 0)
         self.assertEqual(self.manual('find', category='restricted', random=True)['picked'], 'opt-in')
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_fixed_people_material_can_only_be_picked_or_locked_for_its_size(self):
+        row = dict(id='pair', label='隔窗对望', categoryIds=['action'], minPeople=2, exactPeople=True)
+        self.workspace.store.mutate('material-save', dict(material=row, revision=1, status='common'))
+        self.assertTrue(self.workspace.library.search(dict(q='隔窗对望',status='common'))['rows'][0]['exactPeople'])
+        for n in (1, 2, 3):
+            settings = dict(count=n)
+            self.manual('settings', settings=settings)
+            self.assertEqual(self.manual('find', q='隔窗对望')['total'], int(n==2))
+            self.assertEqual(self.manual('find', q='牵手')['total'], int(n>=2))
+            self.assertEqual(self.manual('candidates', category='action', q='隔窗对望', settings=settings)['total'], int(n==2))
+        material = dict(id='pair',categoryId='action')
+        with self.assertRaisesRegex(ValueError,'人数|人设置'):
+            self.manual('pin', target='new', material=material)
+        self.manual('settings',settings=dict(count=2))
+        card = self.manual('pin',target='new',material=material)['cards'][0]
+        self.assertEqual(card['tokens'][0]['id'],'pair')
+        self.assertTrue(card['tokens'][0]['locked'])
+        self.assertIn('隔窗对望',self.manual('preview', id=card['id']))
+        view = self.manual('settings',settings=dict(count=3))
+        self.assertTrue(any('人数' in msg for msg in view['problems']))
+        with self.assertRaisesRegex(ValueError,'人数'):
+            self.manual('reroll', id=card['id'])
+
+    def test_fixed_people_import_and_review_preserve_legacy_signatures(self):
+        row = dict(id='pair',label='隔窗对望',categoryIds=['action'],minPeople=2)
+        self.assertEqual(signature(row),'["隔窗对望",["action"],2,[]]')
+        fixed = dict(row,exactPeople=True)
+        self.assertNotEqual(signature(row),signature(fixed))
+        store = self.workspace.store
+        data = store.read()
+        with self.assertRaisesRegex(IdeaInvalid, '布尔'):
+            store.merge(data,dict(materials=[dict(row,exactPeople="false")]))
+        for item in [row, fixed, row]:
+            store.merge(data,dict(materials=[item]))
+        self.assertTrue(data['materials'][-1]['exactPeople'])
+        with self.assertRaisesRegex(IdeaInvalid,'人数要求冲突'):
+            store.merge(data,dict(materials=[dict(fixed,minPeople=3)]))
 
     def test_short_names_search_without_changing_review_or_scope(self):
         query = dict(q='雨披', alsoMatch='穿雨衣\n回头')
@@ -295,6 +333,122 @@ class ManualPreviewTest(unittest.TestCase):
         dealt = self.manual('deal')['cards'][0]
         self.assertTrue(any(t['id']=='a' and t['locked'] for t in dealt['tokens']))
         self.assertTrue(self.manual('unlock')['problems'])
+
+    def prepare_scenes(self, count=8):
+        self.data['categories'].append(dict(id='scene_ideas', name='画面构思', group='theme'))
+        self.settings.update(varyBatch=True, batchCount=2,
+                             categories={'scene_ideas':dict(enabled=True, required=True),
+                                         'color':dict(enabled=True)})
+        self.path.write_bytes(encoded(self.data))
+        rows = [dict(id=f's{i}', label=f'场景{i}', aliases=[], categoryIds=['scene_ideas']) for i in range(count)]
+        rows += [dict(id=f'l{i}', label=f'灯光{i}', aliases=[], categoryIds=['color']) for i in range(6)]
+        (self.root/self.data['catalogFile']).write_bytes(encoded(rows))
+        reviews = {m['id']:[signature(m), 'common'] for m in rows}
+        (self.root/'idea-reviewed-data.json').write_bytes(encoded(dict(items=reviews)))
+
+    def test_scene_rotation_survives_settings_and_is_separate_from_cast_and_light(self):
+        self.prepare_scenes()
+        def drawn():
+            result = self.manual('deal')
+            self.assertNotIn('sceneHistory', result['settings'])
+            return [card['tokens'][0]['id'] for card in result['cards']]
+        first = drawn() + drawn()
+        self.manual('settings', settings=dict(materialScope='reviewed'))
+        drawn()
+        self.manual('settings', settings=dict(count=2, materialScope='common'))
+        drawn()
+        self.manual('settings', settings=dict(count=1))
+        last = drawn() + drawn()
+        self.assertEqual(len(set(first + last)), 8)
+        self.assertFalse(set(last[-2:]) & set(drawn()))
+        db = self.workspace.store.read()
+        self.assertNotIn('sceneHistory', db['settings'])
+        self.assertEqual(set(db['sceneHistory']), {'1/common', '1/reviewed', '2/common'})
+
+    def test_reroll_and_lock_do_not_consume_extra_scenes(self):
+        self.prepare_scenes(5)
+        a, b = self.manual('deal')['cards']
+        held = a['tokens'][0]['id']
+        self.manual('lock', id=a['id'], token=held)
+        self.manual('reroll', id=a['id'])
+        old = [held, b['tokens'][0]['id']]
+        for _ in range(3):
+            a, b = self.manual('reroll', id=b['id'])['cards']
+            self.assertEqual(a['tokens'][0]['id'], held)
+            old.append(b['tokens'][0]['id'])
+        self.assertEqual(len(set(old)), 5)
+        for _ in range(5):
+            a, b = self.manual('deal')['cards']
+            self.assertEqual(a['tokens'][0]['id'], held)
+            self.assertNotEqual(b['tokens'][0]['id'], held)
+
+    def test_leaving_restricted_rule_with_a_lock_keeps_the_old_state_until_unlocked(self):
+        ordinary = dict(themeCount=1, visualCount=1,
+                        categories={'action':dict(enabled=True), 'color':dict(enabled=True)})
+        self.data['rulePresets'] = [dict(id='ordinary', name='普通', settings=ordinary)]
+        self.settings.update(materialScope='reviewed', categories={'restricted':dict(enabled=True, required=True),
+                                                                  'color':dict(enabled=True)})
+        self.path.write_bytes(encoded(self.data))
+        card = self.manual('deal')['cards'][0]
+        self.manual('lock', id=card['id'], token='opt-in')
+        saved = self.path.read_bytes()
+        with self.assertRaisesRegex(ValueError, '先解锁'):
+            self.manual('rule', rule='ordinary')
+        with self.assertRaisesRegex(ValueError, '先解锁'):
+            self.manual('settings', settings=ordinary)
+        self.assertEqual(self.path.read_bytes(), saved)
+        self.manual('unlock')
+        self.manual('rule', rule='ordinary')
+        tokens = self.manual('deal')['cards'][0]['tokens']
+        self.assertNotIn('restricted', [t['categoryId'] for t in tokens])
+
+    def test_restricted_rotation_uses_the_preset_and_excludes_custom_pools(self):
+        decks = {k:[f'db-{k}', *(f'r18c-{k}-{i}' for i in range(3))] for k in ('nude', 'solo', 'pair')}
+        rows = [dict(id=mid, label=mid, aliases=[], categoryIds=['restricted'],
+                     minPeople=2 if k == 'pair' else 1, exactPeople=True)
+                for k, ids in decks.items() for mid in ids]
+        (self.root/self.data['catalogFile']).write_bytes(encoded(rows))
+        reviews = {m['id']:[signature(m), 'reviewed'] for m in rows}
+        (self.root/'idea-reviewed-data.json').write_bytes(encoded(dict(items=reviews)))
+        for k, ids in decks.items():
+            rule = dict(enabled=True, required=True, materialIds=ids)
+            cfg = dict(count=2 if k == 'pair' else 1, materialScope='reviewed', varyBatch=True,
+                       batchCount=2, themeCount=1, visualCount=0, categories={'restricted':rule})
+            self.data['rulePresets'].append(dict(id='plana-r18-'+k, name=k, settings=cfg))
+        self.path.write_bytes(encoded(self.data))
+
+        def draw(k):
+            self.manual('rule', rule='plana-r18-'+k)
+            return [c['tokens'][0]['id'] for c in self.manual('deal')['cards']]
+
+        first = {k:draw(k) for k in decks}
+        custom = dict(enabled=True, required=True, materialIds=decks['nude']+decks['solo'])
+        self.manual('settings', settings=dict(count=1, categories={'restricted':custom}))
+        self.manual('deal')
+        for k, ids in decks.items():
+            self.assertCountEqual(first[k] + draw(k), ids)
+        history = self.workspace.store.read()['sceneHistory']
+        self.assertEqual(set(history), {'r18/nude/1', 'r18/solo/1', 'r18/pair/2'})
+        self.assertTrue(all(len(values) == 4 for values in history.values()))
+
+    def test_material_and_snapshot_keep_multirole_aliases_intact(self):
+        alias = 'A: source#holding hands, target#hug from behind | B: target#holding hands, source#hug from behind | C: sitting on a bench'
+        self.assertGreater(len(alias), 120)
+        material = dict(label='三人动作', aliases=[alias], categoryIds=['action'])
+        self.assertEqual(validate_material(material, {'action'})['aliases'], [alias])
+        card = self.manual('deal')['cards'][0]
+        row = dict(id='people', label='三人动作', tag=alias, sourceId=card['tokens'][0]['id'])
+        validate_snapshot(dict(card, related=[row], supplements=[row]))
+        with self.assertRaises(IdeaInvalid):
+            validate_material(dict(material, aliases=['a'*241]), {'action'})
+
+    def test_scene_rotation_respects_a_small_explicit_pool(self):
+        self.prepare_scenes()
+        self.settings['categories']['scene_ideas']['materialIds'] = ['s1','s4']
+        self.path.write_bytes(encoded(self.data))
+        for _ in range(4):
+            cards = self.manual('deal')['cards']
+            self.assertEqual({c['tokens'][0]['id'] for c in cards}, {'s1', 's4'})
 
     def test_small_manual_pool_can_be_reused_across_batches(self):
         s = self.manual('state')['settings']

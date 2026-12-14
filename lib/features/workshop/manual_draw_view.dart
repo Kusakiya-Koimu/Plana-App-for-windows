@@ -90,7 +90,7 @@ class _ManualDrawViewState extends State<ManualDrawView> {
     }
   }
 
-  Future<void> settings([int section = 0]) async {
+  Future<void> settings([int section = 0, String? initialGroup]) async {
     final s = await chooseManualSettings(
       context,
       cfg,
@@ -99,6 +99,7 @@ class _ManualDrawViewState extends State<ManualDrawView> {
       api: widget.api,
       preview: data,
       section: section,
+      initialGroup: initialGroup,
     );
     if (s != null && mounted) await apply('settings', {'settings': s});
   }
@@ -466,7 +467,7 @@ class _ManualDrawViewState extends State<ManualDrawView> {
     await apply('rule', {'rule': picked['id']});
   }
 
-  void seeCandidates([String? group]) {
+  Future<void> seeCandidates([String? group]) async {
     final list = active
         .where(
           (c) =>
@@ -475,7 +476,7 @@ class _ManualDrawViewState extends State<ManualDrawView> {
         )
         .toList();
     if (list.isEmpty) return;
-    showDialog<void>(
+    final editGroup = await showDialog<String>(
       context: context,
       builder: (_) => CandidateBrowser(
         api: widget.api,
@@ -485,6 +486,7 @@ class _ManualDrawViewState extends State<ManualDrawView> {
         available: available,
       ),
     );
+    if (editGroup != null && mounted) await run(() => settings(1, editGroup));
   }
 
   Widget previewLine(String group, {required bool short}) {
@@ -501,14 +503,18 @@ class _ManualDrawViewState extends State<ManualDrawView> {
       summarize: true,
       available: available,
     );
-    final labels = matched.length > 4
+    final labelLimit = isContent ? 5 : 7;
+    const shortNames = {'画面照明与明暗': '照明', '局部发光与特效': '光效'};
+    final labels = matched.length > (isContent ? 4 : labelLimit)
         ? matched.map((c) => c['family'] as String? ?? '其他').toSet().toList()
-        : matched.map((c) => c['name'] as String).toList();
+        : matched
+              .map((c) => shortNames[c['name']] ?? c['name'] as String)
+              .toList();
     final summary = guaranteed.isNotEmpty
         ? guaranteed.join(' · ')
         : labels.isEmpty
         ? (n == 0 ? '不抽取' : '暂无可抽分类')
-        : "随机 ${labels.take(5).join('、')}${labels.length > 5 ? '等' : ''}";
+        : "随机 ${labels.take(labelLimit).join('、')}${labels.length > labelLimit ? '等' : ''}";
     final sample = matched
         .where((c) => available[c['id']]['count'] > 1)
         .take(3)
@@ -520,7 +526,7 @@ class _ManualDrawViewState extends State<ManualDrawView> {
         ? '调整分类范围'
         : [
             '查看候选素材',
-            for (final c in matched.take(6))
+            for (final c in matched.take(7))
               "${c['name']} · ${available[c['id']]['count']} 项",
           ].join('\n');
     return Tooltip(
@@ -530,7 +536,7 @@ class _ManualDrawViewState extends State<ManualDrawView> {
         onTap: busy
             ? null
             : matched.isEmpty
-            ? () => run(() => settings(1))
+            ? () => run(() => settings(1, group))
             : () => seeCandidates(group),
         borderRadius: BorderRadius.circular(10),
         child: Padding(

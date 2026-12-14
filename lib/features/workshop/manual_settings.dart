@@ -15,6 +15,7 @@ Future<IdeaRow?> chooseManualSettings(
   IdeaWorkspace? api,
   IdeaRow? preview,
   int section = 0,
+  String? initialGroup,
 }) => showDialog<IdeaRow>(
   context: context,
   builder: (_) => _DrawSettings(
@@ -24,6 +25,7 @@ Future<IdeaRow?> chooseManualSettings(
     api: api,
     preview: preview,
     section: section,
+    initialGroup: initialGroup,
   ),
 );
 
@@ -35,11 +37,13 @@ class _DrawSettings extends StatefulWidget {
     required this.api,
     required this.preview,
     required this.section,
+    required this.initialGroup,
   });
   final IdeaRow draft, catalog, limits;
   final IdeaWorkspace? api;
   final IdeaRow? preview;
   final int section;
+  final String? initialGroup;
   @override
   State<_DrawSettings> createState() => _DrawSettingsState();
 }
@@ -310,6 +314,7 @@ class _DrawSettingsState extends State<_DrawSettings> {
                       limits: limits,
                       onChanged: change,
                       onCandidates: canCheck ? editCandidates : null,
+                      initialGroup: widget.initialGroup,
                     ),
                   ] else ...[
                     const Text('抽到的素材会按模板写成委托。每张卡片都可以单独修改，再复制或发送给助手。'),

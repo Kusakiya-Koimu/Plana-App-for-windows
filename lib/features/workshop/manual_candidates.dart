@@ -82,6 +82,15 @@ class _CandidateBrowserState extends State<CandidateBrowser> {
     });
   }
 
+  String categoryLabel(IdeaRow c) {
+    final path = [
+      groupLabel(c['group']),
+      if (c['family'] != c['name']) c['family'] ?? '其他',
+      c['name'],
+    ];
+    return "${path.join(' / ')}  ·  ${widget.available[c['id']]['count']} 项";
+  }
+
   @override
   void dispose() {
     timer?.cancel();
@@ -114,6 +123,13 @@ class _CandidateBrowserState extends State<CandidateBrowser> {
                       style: theme.textTheme.titleLarge,
                     ),
                   ),
+                  if (!widget.editable)
+                    TextButton.icon(
+                      onPressed: () =>
+                          Navigator.pop(context, category['group']),
+                      icon: const Icon(Icons.tune, size: 18),
+                      label: Text('调整${groupLabel(category['group'])}范围'),
+                    ),
                   IconButton(
                     tooltip: '关闭',
                     onPressed: () => Navigator.pop(context),
@@ -130,7 +146,7 @@ class _CandidateBrowserState extends State<CandidateBrowser> {
                       DropdownMenuItem(
                         value: c['id'] as String,
                         child: Text(
-                          "${groupLabel(c['group'])} / ${c['family'] ?? '其他'} / ${c['name']}  ·  ${widget.available[c['id']]['count']} 项",
+                          categoryLabel(c),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
