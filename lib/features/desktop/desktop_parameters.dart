@@ -167,6 +167,25 @@ class _DesktopParametersState extends ConsumerState<_DesktopParameters> {
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
               child: Column(
                 children: [
+                  if (ref.watch(
+                    generateProvider.select(canRequestTransparentBackground),
+                  ))
+                    Tooltip(
+                      message: context.l10n.transparentBgHint,
+                      child: SwitchListTile(
+                        key: const ValueKey('desktop-transparent-background'),
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          context.l10n.transparentBg,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        value: p.transparentBackground,
+                        onChanged: (v) =>
+                            apply(p.copyWith(transparentBackground: v)),
+                      ),
+                    ),
                   if (!p.isNaiMedium) ...[
                     _setting(
                       GenerationSettingTarget.steps,

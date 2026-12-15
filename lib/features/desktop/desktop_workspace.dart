@@ -18,6 +18,7 @@ import '../generate/generate_page.dart';
 import '../generate/generate_state.dart';
 import '../generate/generation_controller.dart';
 import '../generate/models.dart';
+import '../generate/nai_request.dart' show canRequestTransparentBackground;
 import '../generate/widgets/bottom_action_bar.dart';
 import '../generate/widgets/common.dart';
 import '../generate/widgets/top_bar.dart';

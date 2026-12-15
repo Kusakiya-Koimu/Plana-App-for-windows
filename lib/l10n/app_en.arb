@@ -901,6 +901,7 @@
   "copy": "Copy",
   "copied": "Copied",
   "transparentBg": "Transparent Background",
+  "transparentBgHint": "Add transparent background to the request without editing your prompt. Manually entered tags still apply when off.",
   "yes": "Yes",
   "no": "No",
   "alphaStraight": "Straight",

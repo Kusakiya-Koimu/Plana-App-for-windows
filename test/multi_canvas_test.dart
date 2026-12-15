@@ -445,6 +445,28 @@ void main() {
     );
   });
 
+  test('透明背景跟随画布和存档，旧存档默认关闭', () async {
+    gen.setModel('NAI 5.0 Full');
+    GenParams params() => c.read(generateProvider).params;
+    final a = c.read(canvasWorkspaceProvider).activeId;
+    final b = canvases.create();
+    gen.applyParams(params().copyWith(transparentBackground: true));
+    canvases.select(a);
+    expect(params().transparentBackground, isFalse);
+    canvases.select(b);
+    expect(params().transparentBackground, isTrue);
+    final encoded = await encodeGenerateState(
+      c.read(generateProvider),
+      stores.blobs,
+    );
+    final json = jsonDecode(jsonEncode(encoded.json)) as Map<String, dynamic>;
+    final saved = await decodeGenerateState(json, stores.blobs);
+    expect(saved.params.transparentBackground, isTrue);
+    (json['params'] as Map).remove('transparentBackground');
+    final legacy = await decodeGenerateState(json, stores.blobs);
+    expect(legacy.params.transparentBackground, isFalse);
+  });
+
   test('收起来的 LoRA 随存档保存', () async {
     gen.setModel('Anima Turbo');
     gen.applyLoraSelection([const ActiveLora(name: 'x', displayName: 'X')]);

@@ -344,6 +344,89 @@ void main() {
       expect(off['tag_hint_transparent_background'], isFalse);
     });
 
+    GenerateState automatic(String prompt, {String model = 'NAI 5.0 Full'}) =>
+        withPrompt(model, prompt).copyWith(
+          params: GenParams(model: model, transparentBackground: true),
+        );
+
+    test('开关只改出站正向，直连与 Bot 都把标签放在文字块前', () {
+      final s = automatic(
+        'poster, text: Hello',
+      ).copyWith(negativePrompt: 'blur');
+      final body = buildNaiPayload(
+        s,
+        presetId: 'none',
+        straightAlpha: false,
+      ).body;
+      final p = body['parameters'] as Map<String, dynamic>;
+      final bot = buildBotParams(s, seed: 1, presetId: 'none');
+      const sent = 'transparent background, poster, text: Hello';
+      expect(body['input'], sent);
+      expect(p['v4_prompt']['caption']['base_caption'], sent);
+      expect(p['tag_hint_transparent_background'], isTrue);
+      expect(p['straight_alpha'], isFalse);
+      expect(bot['positivePrompt'], sent);
+      expect(bot['tagHintTransparentBackground'], isTrue);
+      expect(s.prompt, 'poster, text: Hello');
+      expect(s.negativePrompt, 'blur');
+      expect(
+        buildNaiPayload(automatic(''), presetId: 'none').body['input'],
+        'transparent background',
+      );
+    });
+
+    test('手写加权标签和启用角色不重复加，禁用角色不参与', () {
+      const tag = '1.2::Transparent Background::';
+      const c = CharacterPrompt(id: 'a', name: 'A', positive: tag);
+      final s = automatic('portrait').copyWith(characters: [c]);
+      String outgoing(GenerateState state) =>
+          buildNaiPayload(state, presetId: 'none').body['input'] as String;
+      expect(outgoing(automatic(tag)), tag);
+      expect(outgoing(s), 'portrait');
+      expect(direct(s)['tag_hint_transparent_background'], isTrue);
+      expect(
+        buildBotParams(s, seed: 1, presetId: 'none')['positivePrompt'],
+        'portrait',
+      );
+      expect(
+        outgoing(s.copyWith(characters: [c.copyWith(enabled: false)])),
+        'transparent background, portrait',
+      );
+      expect(
+        outgoing(
+          s.copyWith(
+            params: s.params.copyWith(transparentBackground: false),
+            characters: [],
+          ),
+        ),
+        'portrait',
+      );
+    });
+
+    test('不支持透明输出的模型和 Curated 回退重绘均不自动加词', () {
+      final bytes = Uint8List.fromList([1, 2, 3]);
+      final inpaint = InpaintJob(image: bytes, mask: bytes, strength: .7);
+      for (final s in [
+        automatic('forest', model: 'NAI 4.5 Full'),
+        automatic(
+          'forest',
+          model: 'NAI 5.0 Curated',
+        ).copyWith(inpaint: inpaint),
+      ]) {
+        final body = buildNaiPayload(s, presetId: 'none').body;
+        final bot = buildBotParams(s, seed: 1, presetId: 'none');
+        expect(body['input'], 'forest');
+        expect(
+          body['parameters'],
+          isNot(contains('tag_hint_transparent_background')),
+        );
+        expect(bot['positivePrompt'], 'forest');
+        expect(bot, isNot(contains('tagHintTransparentBackground')));
+      }
+      final full = automatic('forest').copyWith(inpaint: inpaint);
+      expect(direct(full)['tag_hint_transparent_background'], isTrue);
+    });
+
     test('设置里改成预乘 → straight_alpha false', () {
       final p = direct(withPrompt('NAI 5.0 Full', '1girl'), straight: false);
       expect(p['straight_alpha'], isFalse);

@@ -1083,6 +1083,7 @@ class GenParams {
     this.steps = 28,
     this.cfg = 5.0,
     this.varietyPlus = false,
+    this.transparentBackground = false,
     this.sampler = 'Euler Ancestral',
     this.noiseSchedule = 'karras',
     this.seed = '',
@@ -1120,6 +1121,7 @@ class GenParams {
   final int steps;
   final double cfg;
   final bool varietyPlus;
+  final bool transparentBackground;
   final String sampler;
   final String noiseSchedule;
   final String seed;
@@ -1272,6 +1274,7 @@ class GenParams {
     int? steps,
     double? cfg,
     bool? varietyPlus,
+    bool? transparentBackground,
     String? sampler,
     String? noiseSchedule,
     String? seed,
@@ -1300,6 +1303,7 @@ class GenParams {
       steps: steps ?? this.steps,
       cfg: cfg ?? this.cfg,
       varietyPlus: varietyPlus ?? this.varietyPlus,
+      transparentBackground: transparentBackground ?? this.transparentBackground,
       sampler: sampler ?? this.sampler,
       noiseSchedule: noiseSchedule ?? this.noiseSchedule,
       seed: seed ?? this.seed,

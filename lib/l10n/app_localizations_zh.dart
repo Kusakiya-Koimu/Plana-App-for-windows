@@ -3035,6 +3035,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get transparentBg => '透明背景';
 
   @override
+  String get transparentBgHint =>
+      '生成时自动添加 transparent background，不改动编辑器。关闭后手写的标签仍然生效。';
+
+  @override
   String get yes => '是';
 
   @override

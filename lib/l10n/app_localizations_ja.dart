@@ -3069,6 +3069,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get transparentBg => '透明背景';
 
   @override
+  String get transparentBgHint =>
+      '生成時に transparent background を自動で追加します。エディターの内容は変更せず、オフでも手入力のタグは有効です。';
+
+  @override
   String get yes => 'はい';
 
   @override

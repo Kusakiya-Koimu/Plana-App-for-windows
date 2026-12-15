@@ -723,6 +723,44 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
+  testWidgets('透明背景只在支持的模型和展开的生成设置中出现', (tester) async {
+    final gen = c.read(generateProvider.notifier);
+    gen.setModel('NAI 5.0 Full');
+    await mount(tester, const Size(1280, 800));
+    final toggle = key('desktop-transparent-background');
+    final header = key('desktop-generation-settings');
+    await tester.ensureVisible(header);
+    await tester.pumpAndSettle();
+    final scroll = tester
+        .widget<Scrollbar>(key('desktop-controls-scrollbar'))
+        .controller!
+        .position;
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(c.read(generateProvider).params.transparentBackground, isTrue);
+    await screenshot(tester, 'desktop-transparent-background');
+    final viewport = tester.getRect(key('desktop-controls-scrollbar'));
+    expect(tester.getRect(toggle).top, greaterThanOrEqualTo(viewport.top));
+    expect(tester.getRect(toggle).bottom, lessThanOrEqualTo(viewport.bottom));
+    await tester.ensureVisible(header);
+    await tester.pumpAndSettle();
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    expect(toggle, findsNothing);
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    gen.setModel('NAI 4.5 Full');
+    await tester.pumpAndSettle();
+    expect(toggle, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await drainWrites(tester);
+  });
+
   testWidgets('生成设置折叠在滚动离开和重建工作台后保留', (tester) async {
     await mount(tester, const Size(1440, 900));
     final position = tester

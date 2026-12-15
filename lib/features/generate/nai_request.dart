@@ -9,6 +9,7 @@ import 'models.dart';
 import 'prompt_presets.dart'
     show
         builtinPresetHasPositive,
+        joinPromptParts,
         naiMediumNegativePrompt,
         promptPresetTagHints,
         ucPresetValue;
@@ -46,12 +47,38 @@ String inpaintModelId(String modelId) {
   return '$modelId-inpainting';
 }
 
-/// 该 **API 模型 id** 是否支持透明输出(官方能力表 transparency)。只有 V5 有。
-///
-/// 注意这个能力**不控制**要不要透明 —— 透明由提示词里的 `transparent background`
-/// 触发(见 [anyPromptHasTransparentBackground])。它只决定 `straight_alpha` 要不要发。
+/// 按实际出图模型判断，V5 Curated 重绘会回退到 4.5。
 bool naiSupportsTransparency(String modelId) =>
     modelId.startsWith('nai-diffusion-5');
+
+bool canRequestTransparentBackground(GenerateState state) {
+  final p = state.params;
+  final model = naiModelId(p.model, effort: p.naiEffort);
+  return naiSupportsTransparency(
+    state.inpaint == null ? model : inpaintModelId(model),
+  );
+}
+
+/// 仅修改请求副本，放在开头避免落入 text: 文字块。手写标签和角色标签保留原权重。
+({String text, bool? transparent}) naiPromptWithBackground(
+  GenerateState state,
+  String prompt,
+  List<CharacterPrompt> characters,
+) {
+  if (!canRequestTransparentBackground(state)) {
+    return (text: prompt, transparent: null);
+  }
+  final tagged = anyPromptHasTransparentBackground(prompt, [
+    for (final c in characters) c.positive,
+  ]);
+  if (tagged || !state.params.transparentBackground) {
+    return (text: prompt, transparent: tagged);
+  }
+  return (
+    text: joinPromptParts(kTransparentBackgroundTag, prompt),
+    transparent: true,
+  );
+}
 
 /// UI 展示名 → NAI 采样器串(bot 模式构造 web 参数时复用同一映射)。
 String naiSamplerId(String displaySampler) =>
@@ -213,11 +240,8 @@ Map<String, double> _center(String? pos) {
   final tagHints = promptPresetTagHints(presetId);
   final sendTagHints = !thirdParty || sendModel.startsWith('nai-diffusion-5');
 
-  // 透明背景:由提示词里的 `transparent background` 触发,不是开关。
-  // straight_alpha 跟官方一样「只要模型支持就无条件发」—— 它只是 alpha 的编码
-  // 约定,跟这次到底透不透明无关;tag_hint 才是记录「这张是不是透明图」的那个。
-  // 按 sendModel 判:4.5 Curated Inpainting 没有 transparency 能力,不该跟着发。
-  final canTransparent = naiSupportsTransparency(sendModel);
+  // straight_alpha 只选择编码方式，与本次是否请求透明背景独立。
+  final background = naiPromptWithBackground(s, promptText, chars);
 
   final params = <String, dynamic>{
     'params_version': isV5 ? 4 : 3,
@@ -238,12 +262,9 @@ Map<String, double> _center(String? pos) {
     // Max ✨ 放大重绘:只有为真时才发。非 Max 路径带一个 false 会让官方按普通
     // img2img 处理,而这字段对老模型本就无意义,干脆不发。
     if (img2img?.upscaledEnhance == true) 'upscaled_enhance': true,
-    if (canTransparent) ...{
+    if (background.transparent case final transparent?) ...{
       'straight_alpha': straightAlpha,
-      'tag_hint_transparent_background': anyPromptHasTransparentBackground(
-        promptText,
-        [for (final c in chars) c.positive],
-      ),
+      'tag_hint_transparent_background': transparent,
     },
     'autoSmea': false,
     'dynamic_thresholding': false,
@@ -275,7 +296,7 @@ Map<String, double> _center(String? pos) {
   if (usesV4Prompt) {
     params['v4_prompt'] = {
       'caption': {
-        'base_caption': promptText,
+        'base_caption': background.text,
         'char_captions': [
           for (var i = 0; i < chars.length; i++)
             {
@@ -366,7 +387,7 @@ Map<String, double> _center(String? pos) {
   }
 
   final body = <String, dynamic>{
-    'input': promptText,
+    'input': background.text,
     'model': sendModel,
     'action': inpaint != null
         ? 'infill'

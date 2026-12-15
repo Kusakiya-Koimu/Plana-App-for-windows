@@ -223,6 +223,7 @@ Future<EncodedState> encodeGenerateState(
       'steps': p.steps,
       'cfg': p.cfg,
       'varietyPlus': p.varietyPlus,
+      'transparentBackground': p.transparentBackground,
       'sampler': p.sampler,
       'noiseSchedule': p.noiseSchedule,
       'seed': p.seed,
@@ -544,6 +545,7 @@ Future<GenerateState> decodeGenerateState(
       steps: (e['steps'] as num?)?.toInt() ?? params.steps,
       cfg: (e['cfg'] as num?)?.toDouble() ?? params.cfg,
       varietyPlus: e['varietyPlus'] == true,
+      transparentBackground: e['transparentBackground'] == true,
       sampler: e['sampler'] is String ? e['sampler'] as String : params.sampler,
       noiseSchedule: e['noiseSchedule'] is String
           ? e['noiseSchedule'] as String

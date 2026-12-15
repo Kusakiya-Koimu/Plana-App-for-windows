@@ -5,8 +5,8 @@ import 'image_resources.dart';
 
 /// 透明背景(NAI V5 的 transparency 能力)的公共判定与像素工具。
 ///
-/// 透明**不是**一个开关,是模型能力:提示词里带 `transparent background`,V5 就
-/// 直接吐带 alpha 的图。所以「适配透明」的绝大部分工作量不在发送侧 —— 图一旦
+/// V5 通过正向标签 `transparent background` 请求带 alpha 的图。
+/// 用户可以手写这个标签，也可以在创作页开启发送时自动添加。图一旦
 /// 生成,后面每一步都可能把它拍平:缩略图垫黑底、LSB 隐写把 alpha 全写成 255、
 /// 图生图底图垫黑底。这些下游环节统一从这里取判据。
 ///

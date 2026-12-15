@@ -3241,6 +3241,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transparentBg => 'Transparent Background';
 
   @override
+  String get transparentBgHint =>
+      'Add transparent background to the request without editing your prompt. Manually entered tags still apply when off.';
+
+  @override
   String get yes => 'Yes';
 
   @override

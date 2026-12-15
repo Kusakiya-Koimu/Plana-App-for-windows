@@ -5506,6 +5506,12 @@ abstract class AppLocalizations {
   /// **'透明背景'**
   String get transparentBg;
 
+  /// No description provided for @transparentBgHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成时自动添加 transparent background，不改动编辑器。关闭后手写的标签仍然生效。'**
+  String get transparentBgHint;
+
   /// No description provided for @yes.
   ///
   /// In zh, this message translates to:
