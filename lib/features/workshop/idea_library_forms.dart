@@ -117,6 +117,10 @@ class _MaterialEditorDialogState extends State<MaterialEditorDialog> {
   late final aliases = TextEditingController(
     text: (widget.initial?['aliases'] as List?)?.join('、'),
   );
+  late final uses = TextEditingController(
+    text: (widget.initial?['uses'] as List?)?.join('、'),
+  );
+  late bool freeCastOnly = widget.initial?['freeCastOnly'] == true;
   late final note = TextEditingController(text: widget.initial?['note']);
   late List<String> ids = List<String>.from(
     widget.initial?['categoryIds'] ??
@@ -131,6 +135,7 @@ class _MaterialEditorDialogState extends State<MaterialEditorDialog> {
   void dispose() {
     name.dispose();
     aliases.dispose();
+    uses.dispose();
     note.dispose();
     super.dispose();
   }
@@ -142,6 +147,11 @@ class _MaterialEditorDialogState extends State<MaterialEditorDialog> {
       );
       return;
     }
+    List<String> terms(TextEditingController field) => field.text
+        .split('、')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
     Navigator.pop(context, <String, dynamic>{
       'material': <String, dynamic>{
         ...?widget.initial,
@@ -149,11 +159,9 @@ class _MaterialEditorDialogState extends State<MaterialEditorDialog> {
         'categoryIds': ids.toSet().toList(),
         'minPeople': people,
         'exactPeople': exactPeople,
-        'aliases': aliases.text
-            .split('、')
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toList(),
+        'aliases': terms(aliases),
+        'uses': terms(uses),
+        'freeCastOnly': freeCastOnly,
         'note': note.text,
       },
       'status': review,
@@ -217,6 +225,20 @@ class _MaterialEditorDialogState extends State<MaterialEditorDialog> {
             ),
           ),
           WorkshopInput('别名（用顿号隔开）', aliases, hint: '如「雨伞、clear umbrella」'),
+          WorkshopInput(
+            '素材用途（用顿号隔开）',
+            uses,
+            hint: '与抽取规则中的用途名称对应，如「日常主衣、设计主衣」',
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            title: const Text('仅在不使用 OC 时抽取'),
+            value: freeCastOnly,
+            onChanged: (v) => setState(() => freeCastOnly = v!),
+          ),
           WorkshopPair(
             WorkshopField(
               exactPeople ? '固定人数' : '最低人数',

@@ -32,11 +32,9 @@ class _CandidateBrowserState extends State<CandidateBrowser> {
   static const maxSelected = 100;
   final selected = <String, String>{};
   final gridScroll = ScrollController();
+  IdeaRow? get rule => widget.settings['categories']?[category['id']];
   List<String> get limitedIds =>
-      (widget.settings['categories']?[category['id']]?['materialIds']
-                  as List? ??
-              const [])
-          .cast<String>();
+      materialLimit(rule, widget.settings['materialScope']) ?? const [];
   final search = TextEditingController();
   Timer? timer;
   int offset = 0;
@@ -59,7 +57,9 @@ class _CandidateBrowserState extends State<CandidateBrowser> {
     if (widget.editable) {
       final all = cfg['categories'] as IdeaRow;
       final filter = <String, dynamic>{...?all[id] as IdeaRow?}
-        ..remove('materialIds');
+        ..remove('materialIds')
+        ..remove('expandReviewed')
+        ..remove('purpose');
       cfg = {
         ...cfg,
         'categories': {...all, id: filter},
@@ -266,7 +266,9 @@ class _CandidateBrowserState extends State<CandidateBrowser> {
                 )
               else ...[
                 Text(
-                  '当前范围为「$scope」。不勾选时不限素材，勾选后只从选中项里抽，最多 $maxSelected 项。',
+                  rule?['purpose'] != null
+                      ? '当前按「${rule!['purpose']}」筛选。这里显示「$scope」中本类的全部候选。手选 1–$maxSelected 项后，两档均改用手选清单。'
+                      : '当前范围为「$scope」。不勾选时不限数量。手选最多 $maxSelected 项，修改后两档均按所选清单抽取。',
                   style: theme.textTheme.bodySmall,
                 ),
                 // Keep the first row under the pointer when the first chip appears.
@@ -347,7 +349,13 @@ class _CandidateBrowserState extends State<CandidateBrowser> {
                                 [
                                   if (!widget.editable) ...[
                                     scope,
-                                    if (limit > 0) '规则限定 $limit 项',
+                                    if (rule?['purpose']
+                                        case final String purpose)
+                                      '用途 · $purpose',
+                                    if (rule?['expandReviewed'] == true)
+                                      limit > 0 ? '精选限定 $limit 项' : '已放开精选限定'
+                                    else if (limit > 0)
+                                      '规则限定 $limit 项',
                                   ],
                                   if (search.text.trim().isNotEmpty)
                                     '匹配 $total 项'
@@ -404,7 +412,11 @@ class _CandidateBrowserState extends State<CandidateBrowser> {
                     FilledButton(
                       onPressed: () => Navigator.pop(context, selected),
                       child: Text(
-                        selected.isEmpty ? '不限素材' : '限定 ${selected.length} 项',
+                        selected.isNotEmpty
+                            ? '限定 ${selected.length} 项'
+                            : rule?['purpose'] != null
+                            ? '解除用途筛选'
+                            : '不限素材',
                       ),
                     ),
                   ],

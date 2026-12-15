@@ -30,9 +30,24 @@ String ruleSummary(
   if (batch && settings['batchCount'] != null) '${settings['batchCount']} 张',
 ].join(' · ');
 
+// 仅预设标记的精选清单可放宽。手选素材在两个范围内都生效。
+List<String>? materialLimit(IdeaRow? rule, String? scope) =>
+    scope == 'reviewed' && rule?['expandReviewed'] == true
+    ? null
+    : (rule?['materialIds'] as List?)?.cast<String>();
+
+bool expandsReviewed(IdeaRow settings) =>
+    (settings['categories'] as IdeaRow? ?? {}).values.any(
+      (c) => c['enabled'] == true && c['expandReviewed'] == true,
+    );
+
+const expandedScopeHint = '全部已审核放开通用分类的精选范围，仍按用途、人数和手选清单筛选。';
+
 bool hasMaterialLimits(IdeaRow settings) =>
     (settings['categories'] as IdeaRow? ?? {}).values.any(
-      (c) => c['enabled'] == true && c['materialIds'] != null,
+      (c) =>
+          c['enabled'] == true &&
+          (c['materialIds'] != null || c['purpose'] != null),
     );
 
 String ruleGroupName(String name) {
@@ -50,6 +65,7 @@ String ruleTitle(String name, String group) {
 Iterable<String> ruleMaterialTerms(IdeaRow settings, IdeaRow names) sync* {
   for (final c in (settings['categories'] as IdeaRow? ?? {}).values) {
     if (c['enabled'] != true) continue;
+    if (c['purpose'] case final String purpose) yield purpose;
     for (final id in c['materialIds'] ?? const []) {
       if (names[id] case final String name) {
         yield name;
@@ -80,7 +96,7 @@ List<String> ruleCategories(
     if (!fixed && summarize && cfg['required'] != true) continue;
     if (summarize) {
       final info = available[c['id']];
-      final ids = cfg['materialIds'] as List?;
+      final ids = materialLimit(cfg, settings['materialScope']);
       final String? name = info?['active'] == true && info['count'] == 1
           ? (info['examples'] as List?)?.firstOrNull
           : ids?.length == 1
@@ -91,7 +107,8 @@ List<String> ruleCategories(
         continue;
       }
     }
-    labels.add(fixed && n > 1 ? '${c['name']} ×$n' : c['name']);
+    final label = summarize ? cfg['purpose'] ?? c['name'] : c['name'];
+    labels.add(fixed && n > 1 ? '$label ×$n' : label);
   }
   if (!fixed && summarize) {
     for (final entry in (settings['families'] as IdeaRow? ?? {}).entries) {

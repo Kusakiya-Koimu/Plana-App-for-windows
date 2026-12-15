@@ -393,6 +393,8 @@ void main() {
         find.byKey(const ValueKey('material-minimum-people-option-3')),
       );
       await t.enterText(input('别名（用顿号隔开）'), '余晖、sunset');
+      await t.enterText(input('素材用途（用顿号隔开）'), ' 落日光 、 暮色');
+      await tap(t, find.text('仅在不使用 OC 时抽取'));
       await t.enterText(input('备注'), '日落');
       await tap(t, find.text('保存'));
       expect(api.posts['ideas/material-save']!['material'], {
@@ -404,6 +406,8 @@ void main() {
         'exactPeople': false,
         'note': '日落',
         'aliases': ['余晖', 'sunset'],
+        'uses': ['落日光', '暮色'],
+        'freeCastOnly': true,
       });
       expect(t.takeException(), isNull);
     },

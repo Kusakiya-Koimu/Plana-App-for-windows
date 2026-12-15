@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import '../assistant/widgets/desktop_settings_dropdown.dart'
     show DesktopSettingsMenuBounds;
@@ -196,6 +197,13 @@ class _DrawSettingsState extends State<_DrawSettings>
     if (selected == null || !mounted) return;
     final id = c['id'];
     final cfg = s['categories'][id] as IdeaRow;
+    final current = materialLimit(cfg, s['materialScope']) ?? const <String>[];
+    if (cfg['purpose'] == null &&
+        setEquals(current.toSet(), selected.keys.toSet())) {
+      return;
+    }
+    cfg.remove('purpose');
+    cfg.remove('expandReviewed');
     if (selected.isEmpty) {
       cfg.remove('materialIds');
       limits.remove(id);
@@ -439,9 +447,11 @@ class _DrawSettingsState extends State<_DrawSettings>
             '素材库范围',
             usesRestricted(s)
                 ? '请先在「分类范围」关闭限制题材，才能切换到精选。'
+                : expandsReviewed(s)
+                ? expandedScopeHint
                 : hasMaterialLimits(s)
-                ? '切换素材库范围后，仍只抽取规则允许的素材。可在「分类范围」调整或解除限定。'
-                : '切换范围后仍保留规则限定，可在「分类范围」解除',
+                ? '切换素材库范围后，仍按用途和手选清单抽取。可在「分类范围」调整。'
+                : '全部已审核包含常用精选。',
             choose('materialScope', const {
               'common': '常用精选',
               'reviewed': '全部已审核',

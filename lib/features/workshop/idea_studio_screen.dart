@@ -498,7 +498,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                               ),
                               const SizedBox(height: 8),
                               const Text(
-                                '内置 47 个分类和 40 套抽取规则，无需角色库。也可以导入已有的素材和抽卡记录。',
+                                '内置 48 个分类和 42 套抽取规则，无需角色库。也可以导入已有的素材和抽卡记录。',
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 16),

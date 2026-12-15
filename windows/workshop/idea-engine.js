@@ -98,7 +98,7 @@
     idx = {byId:new Map(), byCategory:new Map(), eligible:new Map(), search:new Map()};
     for (const m of catalog.materials) {
       idx.byId.set(m.id,m);
-      idx.search.set(m.id,norm(m.label+' '+(m.aliases||[]).join(' ')));
+      idx.search.set(m.id,norm([m.label,...(m.aliases||[]),...(m.uses||[])].join(' ')));
       for (const cid of m.categoryIds) {
         if (!idx.byCategory.has(cid)) idx.byCategory.set(cid,[]);
         idx.byCategory.get(cid).push(m);
@@ -144,7 +144,7 @@
       if(idea.avoidGroups?.includes(m.drawGroup)||(m.drawGroup==='sceneMeme'&&options.sceneMemeMode==='off'))continue;
       const c=m.categoryIds.map(id=>categories.get(id)).find(c=>{
         const cfg=options.categories?.[c?.id];
-        if(!cfg?.enabled||c.randomizable===false||!allowedMaterial(cfg,m.id))return false;
+        if(!cfg?.enabled||c.randomizable===false||!allowedMaterial(cfg,m,options.materialScope,idea.useOC))return false;
         if(lookupCategories&&!lookupCategories.includes(c.id))return false;
         if(idea.useOC!==false&&['quantities','appearance','identity'].includes(c.id))return false;
         return options.mode==='category'?cfg.count>0:options[c.group+'Count']>0&&(cfg.weight>0||cfg.required||familyRequired(c,options));
@@ -197,18 +197,28 @@
     }
     return tokens;
   }
-  const allowedMaterial=(rule,id)=>!rule?.materialIds||rule.materialIds.includes(id);
+  // Only curated shortlists marked by the preset expand in the reviewed pool.
+  // Topic anchors and user selections keep their exact limits in both scopes.
+  const materialLimit = (rule, scope) =>
+    scope === 'reviewed' && rule?.expandReviewed ? undefined : rule?.materialIds;
+  // Usage is about the slot on this card. It never grants review status.
+  function allowedMaterial(rule, material, scope, useOC) {
+    if (useOC !== false && material.freeCastOnly) return false;
+    if (rule?.purpose && !material.uses?.includes(rule.purpose)) return false;
+    return materialLimit(rule, scope)?.includes(material.id) ?? true;
+  }
   // Sampling, rule checks and the searchable list use the same material filters.
   function candidateGroups(idx, c, options) {
     if (c.randomizable === false) return [];
     const count = Number(options.count);
-    const ids=options.categories?.[c.id]?.materialIds;
-    const key=JSON.stringify([c.id,count,ids]);
+    const rule=options.categories?.[c.id];
+    const ids=materialLimit(rule, options.materialScope);
+    const key=JSON.stringify([c.id,count,ids,rule?.purpose,options.useOC!==false]);
     if (!idx.eligible.has(key)) {
       const groups = new Map();
       const candidates=ids?ids.map(id=>idx.byId.get(id)).filter(m=>m?.categoryIds.includes(c.id)):idx.byCategory.get(c.id)||[];
       for (const m of candidates) {
-        if (!fitsPeople(m,count)) continue;
+        if (!fitsPeople(m,count) || !allowedMaterial(rule,m,options.materialScope,options.useOC)) continue;
         const group = m.drawGroup || '';
         if (!groups.has(group)) groups.set(group, {members:[], labels:new Set()});
         const bucket=groups.get(group);
@@ -272,7 +282,7 @@
       const category = categories.find(c => c.id === token.categoryId);
       if (!category || !material.categoryIds.includes(category.id)) throw Error('锁定素材的分类已变化，请解除锁定后重抽。');
       if (category.randomizable === false) throw Error(`「${category.name}」仅供查阅，请先解除该素材的锁定。`);
-      if(!allowedMaterial(config(category.id),material.id))throw Error('锁定的「'+material.label+'」不在本次限定的素材中，请解锁该素材或解除素材限定。');
+      if(!allowedMaterial(config(category.id),material,options.materialScope,options.useOC))throw Error('锁定的「'+material.label+'」不在本次限定的素材中，请解锁该素材或解除素材限定。');
       const next={...token, label:material.label, group:category.group, categoryName:category.name};
       delete next.names;
       delete next.drawGroup;
@@ -412,17 +422,18 @@
     return batch;
   }
   function pinMaterial(catalog, options, idea, materialId, categoryId, replaceId='') {
+    options={...options,count:idea.count,useOC:idea.useOC ?? options.useOC};
     const m=index(catalog).byId.get(materialId), c=catalog.categories.find(c=>c.id===categoryId);
     if(!m)throw Error('该素材不在当前审核范围，请切换素材范围或先完成审核。');
     if(!c||!m.categoryIds.includes(c.id)||c.randomizable===false)throw Error('请选择允许参与抽取的所属分类。');
     if(!fitsPeople(m,idea.count))throw Error(`「${m.label}」与这张创意的 ${idea.count} 人设置不符。`);
-    if(!allowedMaterial(options.categories?.[c.id],m.id))throw Error('该素材不在本次限定的素材中，请先解除素材限定。');
+    if(!allowedMaterial(options.categories?.[c.id],m,options.materialScope,options.useOC))throw Error('该素材不在本次限定的素材中，请先解除素材限定。');
     const existing=idea.tokens.find(t=>t.id===m.id);
     const tokens=idea.tokens.map(t=>({...t}));
     if(existing){tokens.find(t=>t.id===m.id).locked=true;return {...idea,tokens};}
     if(tokens.some(t=>norm(t.label)===norm(m.label)))throw Error('创意中已有同名素材，不能重复添加。');
     const token={id:m.id,label:m.label,...nameSnapshot(m),...(m.drawGroup && {drawGroup:m.drawGroup}),categoryId:c.id,categoryName:c.name,group:c.group,locked:true};
-    if(!tokens.length)return {...idea,tokens:sample(catalog,{...options,count:idea.count},[token])};
+    if(!tokens.length)return {...idea,tokens:sample(catalog,options,[token])};
     if(replaceId){
       const at=tokens.findIndex(t=>t.id===replaceId), old=tokens[at];
       if(!old||old.locked)throw Error('只能替换未锁定素材，请重新选择位置。');
@@ -431,11 +442,11 @@
     }else tokens.push(token);
     if(options.mode!=='category'&&options.distinctCategories&&tokens.filter(t=>t.categoryId===c.id).length>1)
       throw Error('已开启“同分类最多 1 项”，请替换该分类的未锁定素材，或调整规则。');
-    const checked=sample(catalog,{...options,count:idea.count},tokens.map(t=>({...t,locked:true})),()=>0);
+    const checked=sample(catalog,options,tokens.map(t=>({...t,locked:true})),()=>0);
     if(checked.length!==tokens.length)throw Error('此操作未满足当前抽取数量或必选分类，请调整替换位置或先重抽该卡片。');
     return carryRelated({...idea,tokens:checked.map((t,i)=>({...t,locked:tokens[i].locked}))});
   }
-  function applyPinnedMaterials(catalog, idea, incoming, rules={}) {
+  function applyPinnedMaterials(catalog, idea, incoming, rules={}, scope, options={}) {
     const tokens=idea.tokens.map(t=>({...t})), pending=[], skipped=[];
     let applied=0,already=0;
     const seen=new Set(), idx=index(catalog);
@@ -448,16 +459,23 @@
       const c=catalog.categories.find(c=>c.id===source.categoryId);
       const reason=!m?'不在当前审核范围':!c||!m.categoryIds.includes(c.id)||c.randomizable===false?'分类不可用':!fitsPeople(m,idea.count)?`不符合 ${idea.count} 人设置`:'';
       if(reason){skipped.push({id:source.id,label:source.label||m?.label||source.id,reason});continue;}
-      if(!allowedMaterial(rules[c.id],m.id)){skipped.push({id:m.id,label:m.label,reason:'不在限定的素材中'});continue;}
+      if(!allowedMaterial(rules[c.id],m,scope,idea.useOC)){skipped.push({id:m.id,label:m.label,reason:'不在限定的素材中'});continue;}
       if(existing){existing.locked=true;applied++;continue;}
       pending.push({id:m.id,label:m.label,...nameSnapshot(m),...(m.drawGroup && {drawGroup:m.drawGroup}),categoryId:c.id,categoryName:c.name,group:c.group,locked:true});
     }
-    // Match the card's visible order (themes, then visuals), not internal draw order.
-    const positions=['theme','visual'].flatMap(group=>tokens.map((t,i)=>({t,i})).filter(({t})=>t.group===group&&!t.locked).map(({i})=>i));
+    // Reuse the same category first. Cross-category pins may only take a compatible free slot.
     for(const token of pending){
-      const slot=positions.findIndex(i=>!rules[tokens[i].categoryId]?.materialIds||tokens[i].categoryId===token.categoryId);
-      if(slot<0){skipped.push({id:token.id,label:token.label,reason:'未锁定素材不足，保留已有锁定项和素材限定'});continue;}
-      const [at]=positions.splice(slot,1);
+      const same=t=>t.categoryId===token.categoryId;
+      let at=tokens.findIndex(t=>!t.locked && same(t));
+      if(at<0 && options.mode!=='category' && !(options.distinctCategories && tokens.some(same))){
+        const category=catalog.categories.find(c=>c.id===token.categoryId);
+        at=tokens.findIndex(t=>{
+          const rule=rules[t.categoryId];
+          return !t.locked && t.group===token.group && !rule?.required && !materialLimit(rule,scope) &&
+            (t.requiredBy||[]).every(name=>name!==t.categoryName && familyMatches(category,name));
+        });
+      }
+      if(at<0){skipped.push({id:token.id,label:token.label,reason:'没有符合抽取规则的未锁定位置'});continue;}
       tokens[at]=token;applied++;
     }
     if (applied) {
@@ -470,11 +488,11 @@
     }
     return {idea:applied?carryRelated({...idea,tokens}):idea,applied,already,skipped};
   }
-  function spreadPins(catalog, ideas, incoming, excludeId=null, rules={}) {
+  function spreadPins(catalog, ideas, incoming, excludeId=null, rules={}, scope, options={}) {
     const reports=[];
     const next=ideas.map((idea,i)=>{
       if(idea.id===excludeId)return idea;
-      const report=applyPinnedMaterials(catalog,idea,incoming,rules);
+      const report=applyPinnedMaterials(catalog,idea,incoming,rules,scope,options);
       reports.push({index:i,...report});return report.idea;
     });
     return {ideas:next,reports};
@@ -655,7 +673,7 @@
       const held = [];
       for (const t of card.tokens.filter(t => t.locked)) {
         const c = categories.find(c => c.id === t.categoryId), m = idx.byId.get(t.id);
-        if (!m || !c || !m.categoryIds.includes(c.id) || !fitsPeople(m,options.count) || !allowedMaterial(config(c),t.id))
+        if (!m || !c || !m.categoryIds.includes(c.id) || !fitsPeople(m,options.count) || !allowedMaterial(config(c),m,options.materialScope,options.useOC))
           warn(`的「${t.label}」不符合人数或素材范围，请解锁或调整条件。`);
         else held.push(c);
       }
@@ -706,7 +724,7 @@
   }
   const signature = idea => JSON.stringify([idea.count,idea.useOC!==false,idea.tokens.map(t=>t.id).sort(), (idea.characters||[]).map(c=>c.id).sort()]);
   const api = {sample, sampleBatch, sceneCycle, pinMaterial, applyPinnedMaterials, spreadPins, cast, exportText, assistantBrief, signature, norm, integer, index, eligibleCount,ruleSettings,applyRules,ideaCast,materialNames,materialText,reviewSignature,reviewStatus,reviewedCatalog,familyMatches,legacyVisualFamily:LEGACY_VISUAL_FAMILY};
-  Object.assign(api,{candidates,drawPreview,drawGroupNames,markRequirements,relationTags,relatedMaterials,cardRelatedMaterials,relatedSupplements,carryRelated,categoryWeight,materialUsage});
+  Object.assign(api,{materialLimit,candidates,drawPreview,drawGroupNames,markRequirements,relationTags,relatedMaterials,cardRelatedMaterials,relatedSupplements,carryRelated,categoryWeight,materialUsage});
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IdeaEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -118,6 +118,7 @@ SOFTWARE.
 `windows/workshop/materials.zip` 包含整理后的素材条目、抽取规则、审核状态和卡片联想索引。以下按素材库的来源记录列出参考数据，未随包分发原始词典、维基数据库或图片。
 
 - 「画面构思」「穿搭组合」以及限制题材的新增条目参考了[在线法典](https://novelai.quicktagcloud.com/)收录的所长 NAI v4.5 / v5 常规与限制题材法典、解构原典、渡鸦的构图鉴、更衣人偶、千藤の衣柜、构图风格（场景串）、V5 和 V4.5 社区图包、站长的小仓库、梦神法典及其[外部来源](https://prompt-vault-gallery.pages.dev/)。条目保留改写的中文构思、英文标签或动作关系。可用每条素材的 `sourceIds` 对照包内 `idea-library.json` 的 `sources` 查看原作者或整理者、版本与来源地址。部分条目在备注中标有原条目或图序。
+- 「服装参考」中的 123 条中文穿搭描述从库内已有参考条目改写，去除了角色及作品名称。备注保留原素材编号，便于回查来源。
 - 上述来源的独立数据许可未在整理记录中确认，供维护者在分发前核对。素材包不包含原始法典文件、社区图包图片或画师词典。
 - 标准标签和别名参考 [hlibr 的 Danbooru 标签快照](https://huggingface.co/datasets/hlibr/danbooru-tag-metadata-snapshot)（2026-04-08），词对联想索引使用 [newtextdoc1111 的标签共现数据](https://huggingface.co/datasets/newtextdoc1111/danbooru-tag-csv/tree/2dadc5bfcbcc7f255e68e9003ed543fb1b97904f)。两者的来源记录均标注 MIT。
 - 中文对照参考 [ffdkj](https://github.com/ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table)、[BooruDatasetTagManager](https://github.com/starik222/BooruDatasetTagManager) 与 [Physton](https://github.com/Physton/sd-webui-prompt-all-in-one)，英文释义参考 [Princeton WordNet](https://wordnet.princeton.edu/)。随原资料保留的许可文本见下。

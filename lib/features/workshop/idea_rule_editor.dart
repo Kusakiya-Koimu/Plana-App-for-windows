@@ -237,12 +237,22 @@ class _CategoryRulesState extends State<CategoryRules> {
     String names(List? raw) =>
         raw?.cast<String>().map(workshopLabel).join('、') ?? '';
     final examples = names(info?['examples']);
-    final limited = cfg['materialIds'] as List?;
+    final limited = materialLimit(cfg, s['materialScope']);
+    final expands = cfg['expandReviewed'] == true;
     final labels = names(widget.limits[id]);
     final more = opened.contains(id);
     final weight = cfg['weight'] as num? ?? 1;
+    final purpose = cfg['purpose'] as String?;
+    final purposes = <String>{
+      ...?(c['purposes'] as List?)?.cast<String>(),
+      ?purpose,
+    };
     final hints = [
-      if (limited != null) '限定 ${limited.length} 项',
+      if (purpose != null) '用途 · $purpose',
+      if (expands)
+        limited == null ? '已放开精选限定' : '精选限定 ${limited.length} 项'
+      else if (limited != null)
+        '限定 ${limited.length} 项',
       if (count != null && count != limited?.length) '可抽 $count 项',
       if (on && mixed && weight != 1) '权重 $weight',
       if (examples.isNotEmpty) examples,
@@ -357,6 +367,23 @@ class _CategoryRulesState extends State<CategoryRules> {
                     '每张固定抽取 ${cfg['count'] ?? 1} 项',
                     style: theme.textTheme.bodySmall,
                   ),
+                if (purposes.isNotEmpty && cfg['materialIds'] == null)
+                  WorkshopSelect<String>(
+                    id: 'draw-purpose-$id',
+                    label: '素材用途',
+                    value: purpose ?? '',
+                    choices: {
+                      '': '不限用途',
+                      for (final name in purposes) name: '用途 · $name',
+                    },
+                    onChanged: (value) => change(() {
+                      if (value.isEmpty) {
+                        cats[id].remove('purpose');
+                      } else {
+                        patch(c, {'purpose': value});
+                      }
+                    }),
+                  ),
                 if (limited != null) ...[
                   Text(
                     labels.isNotEmpty
@@ -367,8 +394,10 @@ class _CategoryRulesState extends State<CategoryRules> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
-                      onPressed: () =>
-                          change(() => cats[id].remove('materialIds')),
+                      onPressed: () => change(() {
+                        cats[id].remove('materialIds');
+                        cats[id].remove('expandReviewed');
+                      }),
                       child: const Text('解除限定'),
                     ),
                   ),
@@ -393,7 +422,7 @@ class _CategoryRulesState extends State<CategoryRules> {
       if (groupOnly && c['group'] != widget.initialGroup) return false;
       if (activeOnly && config(c)['enabled'] != true) return false;
       return query.isEmpty ||
-          "${c['family']} ${c['name']} ${c['id']} ${widget.available[c['id']]?['examples'] ?? ''} ${widget.limits[c['id']] ?? ''}"
+          "${c['family']} ${c['name']} ${c['id']} ${config(c)['purpose'] ?? ''} ${widget.available[c['id']]?['examples'] ?? ''} ${widget.limits[c['id']] ?? ''}"
               .toLowerCase()
               .contains(query);
     }

@@ -21,11 +21,12 @@ async function manual(root, action, input, oc) {
   const stamp = ({customBrief, ...idea}) => ({...idea, id:'idea-'+randomUUID(), createdAt:new Date().toISOString()});
   const preview = () => {
     const limits = {};
-    const limited = db.categories.filter(c => cfg.categories[c.id]?.materialIds);
-    if (limited.length) {
-      const names = new Map(db.materials.map(m => [m.id,m]));
-      for (const c of limited)
-        limits[c.id] = cfg.categories[c.id].materialIds.map(id => names.has(id) ? E.materialText(names.get(id)) : '已删除');
+    let names;
+    for (const c of db.categories) {
+      const ids = E.materialLimit(cfg.categories[c.id], cfg.materialScope);
+      if (!ids) continue;
+      names ??= new Map(db.materials.map(m => [m.id,m]));
+      limits[c.id] = ids.map(id => names.has(id) ? E.materialText(names.get(id)) : '已删除');
     }
     return {limits,...E.drawPreview(pool(cfg),cfg,cards)};
   };
@@ -134,14 +135,15 @@ async function manual(root, action, input, oc) {
       break;
     case 'find': {
       const catalog = pool(cfg), idx = E.index(catalog), matchesQuery = materialFilter(idx);
-      const options = card ? {...cfg,count:card.count,avoidGroups:card.avoidGroups} : cfg;
+      const options = card ? {...cfg,count:card.count,useOC:card.useOC,avoidGroups:card.avoidGroups} : cfg;
       const active = input.activeOnly && E.drawPreview(catalog,options).available;
       const matches = new Map();
       for (const c of db.categories) {
         if (c.randomizable === false || (input.category && input.category !== c.id)) continue;
         if (input.family && (c.family !== input.family || c.group !== input.group)) continue;
         if (active && !active[c.id]?.active) continue;
-        if (c.id === 'restricted' && !cfg.categories[c.id].enabled && !input.category) continue;
+        if (!input.category && !cfg.categories[c.id].enabled &&
+            ['restricted','cosplay','culture','fictional'].includes(c.id)) continue;
         for (const m of E.candidates(catalog,c,options)) {
           if (!matchesQuery(m)) continue;
           if (!matches.has(m.id)) matches.set(m.id,[]);
@@ -171,7 +173,7 @@ async function manual(root, action, input, oc) {
       if (action==='spread' || input.target==='all') {
         const incoming = action==='spread' ? snapshot().tokens.filter(t=>t.locked) : [input.material];
         if (!incoming.length) throw Error('请先锁定素材。');
-        const changed = E.spreadPins(cat,cards,incoming,action==='spread'?card.id:null,cfg.categories);
+        const changed = E.spreadPins(cat,cards,incoming,action==='spread'?card.id:null,cfg.categories,cfg.materialScope,cfg);
         const skipped = changed.reports.flatMap(r=>r.skipped.map(t=>'第 '+(r.index+1)+' 张 · '+t.label+'：'+t.reason));
         message='已更新 '+changed.reports.filter(r=>r.applied).length+' 张'+(skipped.length?'；'+skipped.join('；'):'');
         cards = changed.ideas.map((c,i)=>c===cards[i]?c:stamp(c));
@@ -190,10 +192,13 @@ async function manual(root, action, input, oc) {
       return {data:input.id ? output(snapshot()) : cards.map((c,i)=>'【Idea '+(i+1)+'】\n'+output(c)).join('\n\n')};
     default: throw Error('未知手动抽取操作。');
   }
-  // A deliberate pin can survive disabled categories. Don't carry it silently out of a restricted rule.
-  if (categories.restricted?.enabled && !cfg.categories.restricted?.enabled &&
-      cards.some(c => c.tokens.some(t => t.categoryId === 'restricted' && t.locked))) {
-    throw Error('已有锁定的限制题材素材。请先解锁这些素材，再切到普通规则或关闭限制题材。');
+  // Pins normally survive a rule change. Keep opt-in subjects within the chosen scope.
+  for (const id of ['restricted','cosplay']) {
+    if (categories[id]?.enabled && !cfg.categories[id]?.enabled &&
+        cards.some(c => c.tokens.some(t => t.categoryId === id && t.locked))) {
+      const name = db.categories.find(c => c.id === id).name;
+      throw Error('请先解锁「' + name + '」的素材，再切换规则或关闭该分类。');
+    }
   }
   const workspace = {settings:cfg,results:cards};
   if (cycle?.seen.size) workspace.sceneCycle = {key:cycle.key, ids:[...cycle.seen]};

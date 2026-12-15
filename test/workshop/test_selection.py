@@ -723,6 +723,18 @@ class PlanBudgetTest(unittest.TestCase):
         batches = studio.engine.call_args_list[0].args[1]['batches']
         self.assertEqual(batches, [dict(rule='r', scope=s, size=12) for s in ('common', 'reviewed')])
 
+    def test_outfit_references_require_an_explicit_rule_even_when_named_in_the_note(self):
+        rules = [dict(id='r', name='日常', settings={}),
+                 dict(id='ref', name='服装参考', settings=dict(categories=dict(cosplay=dict(enabled=True))))]
+        (self.root/'idea-library.json').write_text(json.dumps(dict(rulePresets=rules)), encoding='utf-8')
+        self.options['note'] = '服装参考'
+        for preset, expected in [('', 'r'), ('ref', 'ref')]:
+            self.options['preset'] = preset
+            studio.engine.reset_mock()
+            self.plan()
+            batches = studio.engine.call_args_list[0].args[1]['batches']
+            self.assertEqual({b['rule'] for b in batches}, {expected})
+
     def test_selected_cast_must_match_explicit_rule_count(self):
         rules = [dict(id='r', name='双人合影', settings=dict(count=2))]
         (self.root/'idea-library.json').write_text(json.dumps(dict(rulePresets=rules)), encoding='utf-8')

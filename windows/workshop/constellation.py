@@ -121,6 +121,9 @@ def plan(root, options, status, observe, ask, oc_entries, check_stop=lambda: Non
     for preset in manifest['rulePresets']:
         rule, name = preset['id'], preset['name']
         settings = preset.get('settings', {})
+        # Named outfit references belong to an explicitly chosen rule.
+        if not options['preset'] and settings.get('categories', {}).get('cosplay', {}).get('enabled'):
+            continue
         count = settings.get('count')
         if cast_size and count is not None and count != cast_size:
             if rule == options['preset']:

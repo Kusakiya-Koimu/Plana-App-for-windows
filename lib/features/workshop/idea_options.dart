@@ -188,6 +188,9 @@ Future<IdeaRow?> chooseIdeaOptions(
                             _ => '分别尝试常用精选和全部已审核素材，再比较结果。',
                           },
                           if (rule != null &&
+                              expandsReviewed(rule!['settings']))
+                            expandedScopeHint
+                          else if (rule != null &&
                               hasMaterialLimits(rule!['settings']))
                             '仍按规则限定的素材抽取。',
                         ].join(),

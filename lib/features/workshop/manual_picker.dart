@@ -7,6 +7,7 @@ import 'material_drill_menu.dart';
 import '../assistant/widgets/desktop_settings_dropdown.dart'
     show DesktopSettingsMenuBounds;
 import 'material_labels.dart';
+import 'rule_summary.dart';
 
 Future<List<IdeaRow>?> chooseSupplements(
   BuildContext context,
@@ -238,8 +239,10 @@ class _ManualMaterialPickerState extends State<ManualMaterialPicker> {
   }
 
   List<IdeaRow> categoriesFor(IdeaRow row) => widget.categories.where((c) {
-    final ids =
-        widget.settings['categories']?[c['id']]?['materialIds'] as List?;
+    final ids = materialLimit(
+      widget.settings['categories']?[c['id']],
+      widget.settings['materialScope'],
+    );
     return c['randomizable'] != false &&
         filter.accepts(c) &&
         (row['categoryIds'] as List).contains(c['id']) &&

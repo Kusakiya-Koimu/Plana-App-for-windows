@@ -7,7 +7,13 @@ import 'package:plana_app/features/workshop/manual_draw_view.dart';
 import 'manual_draw_view_test.dart' show ManualWorkspace;
 
 const categories = <IdeaRow>[
-  {'group': 'theme', 'id': 'actions', 'name': '动作', 'family': '人物'},
+  {
+    'group': 'theme',
+    'id': 'actions',
+    'name': '动作',
+    'family': '人物',
+    'purposes': ['随拍', '动态'],
+  },
   {'group': 'theme', 'id': 'expressions', 'name': '表情', 'family': '人物'},
   {'group': 'visual', 'id': 'viewpoint', 'name': '景别', 'family': '构图'},
   {
@@ -585,6 +591,61 @@ void main() {
       expect(api.checks, hasLength(2));
       expect(api.checks.last['themeCount'], 5);
       expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'switching a purpose or clearing it updates the draft before applying',
+    (t) async {
+      final api = await open(t, width: 440);
+      api.settings['categories']['actions']['purpose'] = '随拍';
+      await tap(t, find.text('抽取设置'));
+      await tap(t, find.text('分类范围'));
+      await tap(t, find.text('人物'));
+      await tap(t, find.text('动作'));
+      await tap(t, find.text('用途 · 随拍').last);
+      await tap(t, find.text('用途 · 动态').last);
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      expect(api.checks.last['categories']['actions']['purpose'], '动态');
+      expect(api.settings['categories']['actions']['purpose'], '随拍');
+      await tap(t, find.byTooltip('查看动作候选'));
+      await tap(t, find.text('解除用途筛选'));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      await tap(t, find.text('应用设置'));
+      final cfg = api.settings['categories']['actions'];
+      expect(cfg['purpose'], isNull);
+      expect(cfg['materialIds'], isNull);
+      expect(cfg['enabled'], isTrue);
+    },
+  );
+
+  testWidgets(
+    'reviewed manual choices replace the preset shortlist in both scopes',
+    (t) async {
+      final api = await open(t);
+      api.settings['categories']['actions'].addAll({
+        'materialIds': ['b'],
+        'expandReviewed': true,
+      });
+      await tap(t, find.text('抽取设置'));
+      expect(find.textContaining('全部已审核放开通用分类'), findsOneWidget);
+      await tap(t, find.text('常用精选').last);
+      await tap(t, find.text('全部已审核').last);
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      await tap(t, find.text('分类范围'));
+      await tap(t, find.text('人物'));
+      expect(find.textContaining('已放开精选限定'), findsOneWidget);
+      await tap(t, find.byTooltip('查看动作候选'));
+      await tap(t, find.text('转身'));
+      await tap(t, find.text('限定 1 项'));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      await tap(t, find.text('应用设置'));
+      final cfg = api.settings['categories']['actions'];
+      expect(cfg['materialIds'], ['a']);
+      expect(cfg['expandReviewed'], isNull);
     },
   );
 

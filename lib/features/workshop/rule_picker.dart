@@ -98,6 +98,8 @@ Future<IdeaRow?> chooseDrawRule(
             ...required,
             if (range.isNotEmpty)
               "随机范围  ${range.take(5).join('、')}${range.length > 5 ? ' 等 ${range.length} 类' : ''}",
+            if (s['categories']?['cosplay']?['enabled'] == true)
+              '仅主动选择，使用 OC 时只抽穿搭细节',
             if (s['count'] != null && !anchored) '${s['count']} 人',
             if (s['useOC'] != null && !ai && !anchored)
               s['useOC'] == true ? '使用 OC' : '不使用 OC',

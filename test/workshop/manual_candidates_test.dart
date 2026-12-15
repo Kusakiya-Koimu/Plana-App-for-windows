@@ -21,8 +21,12 @@ class _Api extends IdeaWorkspace {
     final call = body!;
     requests.add(call);
     final category = call['category'];
+    final cfg = call['settings']['categories'][category];
     final limits =
-        call['settings']['categories'][category]['materialIds'] as List?;
+        cfg['expandReviewed'] == true &&
+            call['settings']['materialScope'] == 'reviewed'
+        ? null
+        : cfg['materialIds'] as List?;
     final items =
         <IdeaRow>[
               {'id': 'shared', 'label': '共用素材'},
@@ -53,6 +57,8 @@ void main() {
     bool editable = false,
     bool limited = true,
     List<String>? preselected,
+    bool expand = false,
+    String? purpose,
   }) async {
     final api = _Api();
     await t.pumpWidget(
@@ -70,6 +76,8 @@ void main() {
                   'enabled': true,
                   if (preselected != null || limited)
                     'materialIds': preselected ?? ['pose', 'shared'],
+                  if (expand) 'expandReviewed': true,
+                  'purpose': ?purpose,
                 },
                 'lighting': <String, dynamic>{
                   'enabled': true,
@@ -81,7 +89,7 @@ void main() {
               'actions': ['伸懒腰', '共用素材'],
             },
             available: {
-              'actions': {'count': limited ? 2 : 44},
+              'actions': {'count': limited && !expand ? 2 : 44},
               'lighting': {'count': 2},
             },
           ),
@@ -110,6 +118,20 @@ void main() {
         )
         .color;
   }
+
+  testWidgets(
+    'reviewed shows the expanded pool and keeps fixed categories limited',
+    (t) async {
+      await open(t, expand: true);
+      expect(find.text('全部已审核 · 已放开精选限定 · 可抽 44 项'), findsOneWidget);
+      expect(find.text('动作0'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('candidate-category')));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('照明').last);
+      await t.pumpAndSettle();
+      expect(find.text('全部已审核 · 规则限定 2 项'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'limited previews remain neutral across categories, including shared IDs',
@@ -146,6 +168,28 @@ void main() {
       }
     },
   );
+
+  testWidgets('a purpose is visible in preview and removable while editing', (
+    t,
+  ) async {
+    final preview = await open(t, limited: false, purpose: '随拍');
+    expect(
+      preview.requests.single['settings']['categories']['actions']['purpose'],
+      '随拍',
+    );
+    expect(find.textContaining('用途 · 随拍'), findsOneWidget);
+    await t.pumpWidget(const SizedBox.shrink());
+    final editor = await open(t, editable: true, limited: false, purpose: '随拍');
+    expect(
+      editor.requests.single['settings']['categories']['actions']['purpose'],
+      isNull,
+    );
+    expect(find.textContaining('当前按「随拍」筛选'), findsOneWidget);
+    expect(find.text('解除用途筛选'), findsOneWidget);
+    await t.tap(find.text('伸懒腰'));
+    await t.pumpAndSettle();
+    expect(find.text('限定 1 项'), findsOneWidget);
+  });
 
   testWidgets(
     'editing keeps the original checks and lets other items be checked',

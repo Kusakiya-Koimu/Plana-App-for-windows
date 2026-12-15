@@ -97,6 +97,9 @@ def validate_material(m, categories):
     aliases = m.get('aliases',[])
     sources = m.get('sourceIds',[])
     if not isinstance(aliases,list) or len(aliases)>30 or not isinstance(sources,list) or len(sources)>100: raise IdeaInvalid('别名或来源列表不正确')
+    uses = m.get('uses', [])
+    if not isinstance(uses, list) or len(uses)>60: raise IdeaInvalid('素材用途列表不正确')
+    if type(m.get('freeCastOnly', False)) is not bool: raise IdeaInvalid('仅限自由角色应为布尔值')
     people = m.get('minPeople',1)
     if type(people) is not int or not 1<=people<=6: raise IdeaInvalid('素材最低人数应为 1–6')
     exact = m.get('exactPeople', False)
@@ -106,6 +109,8 @@ def validate_material(m, categories):
     return {**({'drawGroup':group} if group else {}),'id':text(m.get('id',uid('mat')),100), 'label':text(m.get('label'),120),
         'categoryIds':list(dict.fromkeys(ids)), 'aliases':list(dict.fromkeys(text(a,MAX_ALIAS_LENGTH) for a in aliases)),
         'sourceIds':list(dict.fromkeys(text(s,150) for s in sources)), 'minPeople':people,
+        **({'uses':list(dict.fromkeys(text(u,60) for u in uses))} if uses else {}),
+        **({'freeCastOnly':True} if m.get('freeCastOnly') else {}),
         **({'exactPeople':True} if exact else {}), 'note':text(m.get('note',''),2000,True)}
 
 def keys(m): return {normalized(s) for s in [m['label']]+m.get('aliases',[]) if normalized(s)}
@@ -140,6 +145,10 @@ def validate_settings(settings):
             if type(count) is not int or not 0<=count<=20: raise IdeaInvalid('分类数量应为 0–20 的整数')
             if 'required' in value and type(value['required']) is not bool: raise IdeaInvalid('至少一项应为布尔值')
             if 'preferred' in value and type(value['preferred']) is not bool: raise IdeaInvalid('分类偏好应为布尔值')
+            if 'expandReviewed' in value and type(value['expandReviewed']) is not bool: raise IdeaInvalid('已审核范围扩展设置应为布尔值')
+            if 'purpose' in value:
+                text(value['purpose'],60)
+                if 'materialIds' in value: raise IdeaInvalid('请在用途筛选和手选清单中择一使用')
             if 'materialIds' in value:
                 ids=value['materialIds']
                 if not isinstance(ids,list) or not 1<=len(ids)<=100 or not all(isinstance(i,str) and 0<len(i)<=100 for i in ids) or len(set(ids))!=len(ids): raise IdeaInvalid('限定候选应为 1–100 个不重复的素材 ID')
@@ -321,6 +330,9 @@ class IdeaStore:
                 existing['categoryIds']=list(dict.fromkeys(existing['categoryIds']+m['categoryIds']))
                 existing['sourceIds']=list(dict.fromkeys(existing.get('sourceIds',[])+m['sourceIds']))
                 existing['aliases']=list(dict.fromkeys(existing.get('aliases',[])+m['aliases']+([m['label']] if normalized(m['label'])!=normalized(existing['label']) else [])))
+                if m.get('uses'):
+                    existing['uses']=list(dict.fromkeys(existing.get('uses',[])+m['uses']))
+                if m.get('freeCastOnly'): existing['freeCastOnly']=True
                 if m.get('drawGroup') and not existing.get('drawGroup'): existing['drawGroup']=m['drawGroup']
                 minimum=max(existing.get('minPeople',1),m['minPeople'])
                 for item in (existing, m):

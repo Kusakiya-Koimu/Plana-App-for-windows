@@ -12,7 +12,7 @@ function loadLibrary(root) {
   db.materials = JSON.parse(read(db.catalogFile));
   const review = JSON.parse(read('idea-reviewed-data.json'));
   const pool = options => E.reviewedCatalog(
-    db, review, options.materialScope || 'common', options.materialReviews || {},
+    db, review, options.materialScope || 'common', options.materialReviews,
   );
   let relations;
   function lookup(material) {

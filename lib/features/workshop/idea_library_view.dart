@@ -345,7 +345,7 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
               child: LibrarySearchField(
                 controller: search,
                 hint: material
-                    ? '搜索素材名称或别名'
+                    ? '搜索名称、别名或用途'
                     : templates
                     ? '搜索模板'
                     : '搜索规则、分类或创作思路',
@@ -530,6 +530,10 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                                   r['minPeople'] > 1)
                                 '至少 ${r['minPeople']} 人',
                               ...selected.map(materialCategoryPath),
+                              if (r['freeCastOnly'] == true) '仅限自由角色',
+                              if (r['uses'] case final List uses
+                                  when uses.isNotEmpty)
+                                '用途 · ${uses.join('、')}',
                             ].join('  /  ')
                           : templates
                           ? r['template'] as String

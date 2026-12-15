@@ -1,13 +1,14 @@
 """Exercise the real Python/Node bridge without touching the user's library."""
 from copy import deepcopy
 from pathlib import Path
+import json
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'windows/workshop'))
 from idea_native import signature
-from idea_store import DEFAULT_PRESETS, IdeaInvalid, encoded, validate_material, validate_snapshot
+from idea_store import DEFAULT_PRESETS, IdeaInvalid, encoded, validate_material, validate_settings, validate_snapshot
 from worker import LauncherModel, Workspace
 
 
@@ -119,6 +120,108 @@ class ManualPreviewTest(unittest.TestCase):
         self.assertEqual(self.manual('find', category='restricted', random=True)['picked'], 'opt-in')
         self.assertEqual(self.path.read_bytes(), before)
 
+    def test_purpose_applies_to_preview_draw_and_pins_without_replacing_review_scope(self):
+        file = self.root/self.data['catalogFile']
+        rows = json.loads(file.read_bytes())
+        for row in rows:
+            if row['id'] in ('a','d','e'):
+                row['uses'] = ['随拍']
+            if row['id'] == 'd':
+                row['freeCastOnly'] = True
+        file.write_bytes(encoded(rows))
+        self.settings.update(mode='category', categories={**self.settings['categories'],
+            'action':dict(enabled=True, purpose='随拍'), 'outfit':dict(enabled=False)})
+        self.path.write_bytes(encoded(self.data))
+        catalog = self.workspace.library.catalog()
+        self.assertEqual(catalog['categories'][0]['purposes'], ['随拍'])
+        self.assertEqual(self.workspace.library.search(dict(q='随拍'))['total'], 3)
+        for scope, use_oc, ids in [('common',False,{'a'}), ('reviewed',False,{'a','d'}), ('reviewed',True,{'a'})]:
+            settings = dict(materialScope=scope, useOC=use_oc)
+            preview = self.manual('check', settings=settings)
+            self.assertEqual(preview['available']['action']['count'], len(ids))
+            result = self.manual('candidates', settings=settings, category='action')
+            self.assertEqual({m['id'] for m in result['rows']}, ids)
+        tokens = self.manual('deal')['cards'][0]['tokens']
+        self.assertEqual([t['id'] for t in tokens if t['categoryId']=='action'], ['a'])
+        with self.assertRaisesRegex(ValueError,'限定'):
+            self.manual('pin', target='new', material=dict(id='shared', categoryId='action'))
+        draft = dict(categories=dict(action=dict(enabled=True)))
+        self.assertEqual(self.manual('candidates', settings=draft, category='action')['total'], 2)
+        self.assertEqual(self.manual('find', category='action')['total'], 1)
+
+    def test_reference_rules_do_not_leak_into_free_search_or_an_existing_oc_card(self):
+        file = self.root/self.data['catalogFile']
+        rows = json.loads(file.read_bytes())
+        self.data['categories'].append(dict(id='cosplay', name='服装参考', group='theme', defaultEnabled=False))
+        for row in rows:
+            if row['id'] == 'f':
+                row.update(categoryIds=['cosplay'], freeCastOnly=True)
+                self.settings['materialReviews'] = {'f':[signature(row),'common']}
+        file.write_bytes(encoded(rows))
+        self.data['lastResults'] = [dict(id='old', count=1, useOC=True,
+            characters=[dict(name='甲', displayName='甲', prompt='blue eyes')],
+            tokens=[dict(id='a', categoryId='action', group='theme', label='奔跑')])]
+        self.path.write_bytes(encoded(self.data))
+        self.assertEqual(self.manual('find', q='衬衫', random=True)['total'], 0)
+        self.assertEqual(self.manual('find', category='cosplay')['total'], 1)
+        self.assertEqual(self.manual('find', id='old', category='cosplay')['total'], 0)
+        with self.assertRaisesRegex(ValueError, '限定'):
+            self.manual('pin', id='old', material=dict(id='f',categoryId='cosplay'), replace='a')
+        self.manual('settings', settings=dict(categories=dict(cosplay=dict(enabled=True)), visualCount=0))
+        card = self.manual('deal')['cards'][0]
+        self.manual('lock', id=card['id'], token='f')
+        with self.assertRaisesRegex(ValueError, '先解锁.*服装参考'):
+            self.manual('settings', settings=dict(categories=dict(action=dict(enabled=True))))
+
+    def test_shared_materials_keep_each_preset_purpose_in_its_own_category(self):
+        file = self.root/self.data['catalogFile']
+        rows = json.loads(file.read_bytes())
+        shared = next(m for m in rows if m['id'] == 'shared')
+        shared['uses'] = ['雨中动作', '外套', '雨天']
+        file.write_bytes(encoded(rows))
+        rules = dict(action=dict(enabled=True,purpose='雨中动作'), outfit=dict(enabled=True,purpose='外套'))
+        self.data['rulePresets'] = [dict(id='r', name='雨天', settings=dict(categories=rules))]
+        self.path.write_bytes(encoded(self.data))
+        categories = {c['id']:c for c in self.workspace.library.catalog()['categories']}
+        self.assertEqual(set(categories['action']['purposes']), {'雨中动作','雨天'})
+        self.assertEqual(set(categories['outfit']['purposes']), {'外套','雨天'})
+
+    def test_purpose_and_manual_selection_are_alternatives(self):
+        with self.assertRaisesRegex(IdeaInvalid, '手选清单'):
+            validate_settings(dict(categories=dict(action=dict(enabled=True, purpose='随拍', materialIds=['a']))))
+        for bad in [dict(uses='随拍'), dict(uses=['']), dict(freeCastOnly='false')]:
+            with self.assertRaises(IdeaInvalid):
+                validate_material(dict(id='a', label='奔跑',categoryIds=['action'], **bad), {'action'})
+
+    def test_batch_pins_keep_the_required_family_and_visual_slot(self):
+        self.settings['families'] = {'人物':dict(required=True)}
+        self.data['lastResults'] = [dict(id='one', count=1, useOC=False, tokens=[
+            dict(id='a', label='奔跑', group='theme', categoryName='动作', categoryId='action', requiredBy=['人物']),
+            dict(id='g', label='鲜红', group='visual', categoryName='配色', categoryId='color')])]
+        self.path.write_bytes(encoded(self.data))
+
+        def pin(mid, category):
+            return self.manual('pin', target='all', material=dict(id=mid, categoryId=category))['cards'][0]['tokens']
+
+        self.assertEqual([t['id'] for t in pin('h','format')], ['a','h'])
+        self.assertEqual([t['id'] for t in pin('p1','things')], ['a','h'])
+        changed = pin('f','outfit')
+        self.assertEqual([t['id'] for t in changed], ['f','h'])
+        self.assertEqual(changed[0]['requiredBy'], ['人物'])
+        self.assertTrue(all(t['locked'] for t in changed))
+
+    def test_batch_pins_prefer_the_matching_slot_without_duplicating_a_locked_category(self):
+        self.settings.update(themeCount=2,visualCount=0)
+        self.data['lastResults'] = [dict(id='one', count=1, useOC=False, tokens=[
+            dict(id='f', label='衬衫', group='theme', categoryName='服装', categoryId='outfit'),
+            dict(id='a', label='奔跑', group='theme', categoryName='动作', categoryId='action')])]
+        self.path.write_bytes(encoded(self.data))
+        for mid in ('shared','a'):
+            result = self.manual('pin', target='all', material=dict(id=mid, categoryId='action'))
+            tokens = result['cards'][0]['tokens']
+            self.assertEqual([t['id'] for t in tokens], ['f','shared'])
+            self.assertTrue(tokens[1]['locked'])
+
     def test_fixed_people_material_can_only_be_picked_or_locked_for_its_size(self):
         row = dict(id='pair', label='隔窗对望', categoryIds=['action'], minPeople=2, exactPeople=True)
         self.workspace.store.mutate('material-save', dict(material=row, revision=1, status='common'))
@@ -198,6 +301,33 @@ class ManualPreviewTest(unittest.TestCase):
                 self.assertEqual({c['tokens'][0]['id'] for c in cards}, expected)
                 card = self.manual('reroll', id=cards[0]['id'])['cards'][0]
                 self.assertIn(card['tokens'][0]['id'], expected)
+
+    def test_reviewed_expands_only_marked_lists_and_restores_common_selection(self):
+        # e is archived, b requires two people and c is blocked by sceneMemeMode.
+        action = dict(enabled=True, materialIds=['a'], expandReviewed=True)
+        outfit = dict(enabled=True, materialIds=['f'])
+        rule = dict(mode='category', sceneMemeMode='off', categories={'action': action, 'outfit': outfit})
+        self.data['rulePresets'] = [dict(id='r', name='动作与衬衫', settings=rule)]
+        self.path.write_bytes(encoded(self.data))
+        self.manual('rule', rule='r')
+        for scope, expected in [('common', {'a'}), ('reviewed', {'a', 'd', 'shared'}), ('common', {'a'})]:
+            with self.subTest(scope=scope):
+                view = self.manual('settings', settings=dict(materialScope=scope, batchCount=len(expected),
+                                                            varyBatch=True))
+                self.assertEqual(view['settings']['rulePresetId'], 'r')
+                self.assertEqual(view['settings']['categories']['action']['materialIds'], ['a'])
+                self.assertEqual('action' in view['limits'], scope == 'common')
+                self.assertIn('outfit', view['limits'])
+                self.assertEqual(view['available']['action']['count'], len(expected))
+                self.assertEqual(view['available']['outfit']['count'], 1)
+                self.assertEqual(view['eligible'], len(expected) + 1)
+                self.assertFalse(view['problems'])
+                for op in ('find', 'candidates'):
+                    rows = self.manual(op, category='action')['rows']
+                    self.assertEqual({m['id'] for m in rows}, expected)
+                cards = self.manual('deal')['cards']
+                self.assertEqual({t['id'] for c in cards for t in c['tokens']}, expected | {'f'})
+                self.assertTrue(all(any(t['id'] == 'f' for t in c['tokens']) for c in cards))
 
     def test_reroll_uses_new_rule_headcount_but_keeps_the_original_note(self):
         rule = dict(count=2, mode='category', categories={'action': dict(enabled=True, materialIds=['b'])})

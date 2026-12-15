@@ -72,12 +72,11 @@ void main() {
   late AppStores stores;
   late ProviderContainer c;
   late _LocalGenerator generator;
-  final installed = File(
-    'build/windows/x64/runner/Release/tools/idea/worker.py',
-  );
-  final worker = installed.existsSync()
-      ? installed.absolute
-      : File('windows/workshop/worker.py').absolute;
+  // A stale Release directory can contain a different engine and materials.zip.
+  final worker = File(
+    Platform.environment['PLANA_WORKSHOP_TEST_WORKER'] ??
+        'windows/workshop/worker.py',
+  ).absolute;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('pr2_draw69_');
     stores = await AppStores.open(rootOverride: root);
@@ -116,7 +115,7 @@ void main() {
       );
       addTearDown(api.close);
       final catalog = await api.request('ideas/builtin');
-      expect(catalog['total'], 85793);
+      expect(catalog['total'], 85916);
       final state = await api.request('manual/state');
       expect(state['settings']['useOC'], false);
       final result = await api.request(
@@ -327,7 +326,7 @@ void main() {
       final dir = Directory('${root.path}/stars-write');
       var calls = 0;
       final w = IdeaWorkspace(
-        worker: File('windows/workshop/worker.py').absolute,
+        worker: worker,
         dataDirectory: dir,
         native: api.native,
         readStyles: api.readStyles,
