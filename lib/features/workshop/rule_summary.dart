@@ -50,6 +50,15 @@ bool hasMaterialLimits(IdeaRow settings) =>
           (c['materialIds'] != null || c['purpose'] != null),
     );
 
+// 仅替换内置原文。编辑过的创作思路按用户填写的内容显示。
+String? ruleCaption(String? direction) => switch (direction) {
+  '' => null,
+  '设计一位原创角色。每张牌提出一个新的人，先想性格或生活习惯，让它决定一处远看就认得出的轮廓和一处近看才发现的细节。委托中明确发型发色、面部辨识点、常穿的衣装和主色。画清人，动作自然，让造型显出性格，少铺背景。' =>
+    '给新角色设计长相和穿搭。',
+  '按指定人数安排人物，画清构思里的动作、视线和位置关系。用抽到的画面表现突出这一幕，有冲突时以构思为准。' => null,
+  _ => direction,
+};
+
 String ruleGroupName(String name) {
   final split = name.indexOf('·');
   return split <= 0 ? '我的规则' : name.substring(0, split).trim();

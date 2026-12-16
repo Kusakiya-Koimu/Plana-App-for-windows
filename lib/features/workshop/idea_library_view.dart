@@ -323,7 +323,11 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                     ((r['name'] as String).toLowerCase().contains(keyword) ||
                         (!templates &&
                             [
-                              r['settings']['direction'] as String? ?? '',
+                              if (r['settings']['direction']
+                                  case final String cue) ...[
+                                cue,
+                                ?ruleCaption(cue),
+                              ],
                               ...ruleCategories(r['settings'], cats),
                               ...ruleMaterialTerms(
                                 r['settings'],
@@ -538,9 +542,7 @@ class _IdeaLibraryViewState extends State<IdeaLibraryView> {
                           : templates
                           ? r['template'] as String
                           : [
-                              if (r['settings']['direction']
-                                  case final String cue when cue.isNotEmpty)
-                                cue,
+                              ?ruleCaption(r['settings']['direction']),
                               r['settings']['mode'] == 'category'
                                   ? '按分类定量'
                                   : '按总数随机',

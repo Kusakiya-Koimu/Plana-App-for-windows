@@ -1,11 +1,12 @@
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from functools import partial as bind
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'windows/workshop'))
-from constellation import write_scene
+from constellation import Studio, scene_request, write_scene, writer_context
 from constellation_clients import LauncherModel, ModelReplyError, TEXT, object_type
 
 
@@ -19,6 +20,32 @@ def scripted_model(responses):
 
     model = LauncherModel(send)
     return model, frames
+
+
+class WriterPreviewTest(unittest.TestCase):
+    def test_preview_only_reads_the_selected_card_and_current_draft(self):
+        with tempfile.TemporaryDirectory() as folder:
+            studio = Studio(Path(folder), self.fail, self.fail, self.fail)
+            studio.update(phase='ready', cards=[
+                dict(id='one', brief='另一张牌', characters=[]),
+                dict(id='two', brief='旧委托', title='不发送的标题', materials=[{'label':'原始素材'}],
+                     characters=[dict(id='private', displayName='月', prompt='silver hair'),
+                                 dict(id='private2', displayName='星', prompt='braid, "blue"')])])
+            saved = studio.path.read_bytes()
+            body = dict(id='two', brief='  月向星招手。  ', writerPreset=dict(name='水彩', text='当前预设'))
+            preview = studio.start('preview-writer', body)
+            self.assertFalse(preview['reuse'])
+            self.assertEqual(set(preview), {'input', 'reuse'})
+            self.assertEqual(preview['input'], {'brief':'月向星招手。', 'characters':[
+                {'displayName':'月', 'prompt':'silver hair'}, {'displayName':'星', 'prompt':'braid, "blue"'}]})
+            free = studio.start('preview-writer', dict(body, id='one', writerPreset=dict(name='未启用预设', text='')))
+            self.assertEqual(free['input'], {'brief':'月向星招手。'})
+            self.assertEqual(set(free), {'input', 'reuse'})
+            for bad in [dict(id='missing'), dict(brief='   ')]:
+                with self.assertRaisesRegex(ValueError, '填写创作要求'):
+                    studio.start('preview-writer', {**body, **bad})
+            self.assertEqual(studio.path.read_bytes(), saved)
+            self.assertEqual(studio.state, json.loads(saved))
 
 
 class WriterRecoveryTest(unittest.TestCase):
@@ -71,9 +98,42 @@ class WriterRecoveryTest(unittest.TestCase):
             model.ask('', {}, object_type(prompt=TEXT), recover_fields=True)
         self.assertEqual(len(frames),3)
 
+    def test_writer_sees_named_originals_in_order_and_repair_keeps_the_same_boundary(self):
+        cast = [dict(id='oc1', entryId='a', displayName='晴', prompt='1girl, braid,', owner='private'),
+                dict(id='oc2', displayName='宵', prompt='1boy, glasses', preview='file.png')]
+        roles = {'Character 2':dict(direction='waving', negative_prompt=''),
+                 'Character 1':dict(direction='smiling', negative_prompt='')}
+        model, frames = scripted_model([json.dumps(dict(framing='portrait', negative='',
+            role_details=roles, prompt='artist:sample')), json.dumps({'画面正向':'street'})])
+        expected = {'brief':'宵挥手，晴微笑。', 'characters':[
+            {'displayName':'晴','prompt':'1girl, braid,'}, {'displayName':'宵','prompt':'1boy, glasses'}]}
+        context = writer_context(expected['brief'], cast)
+        result = scene_request(context, cast, model.ask, None)
+        self.assertEqual(frames[0]['input'], expected)
+        self.assertEqual(frames[1]['input']['委托'], expected)
+        self.assertNotIn('private', str(frames))
+        self.assertEqual([c['formId'] for c in result['characters']], ['a', 'oc2'])
+        self.assertEqual([c['positive'] for c in result['characters']], ['smiling', 'waving'])
+        self.assertEqual(result['prompt'], 'street')
+
+    def test_empty_duplicate_array_does_not_erase_free_characters(self):
+        role = {'prompt':'grey hair, silver horns', 'negative_prompt':'hat'}
+        free = dict(framing='portrait', prompt='traveler', negative='', characters=[role])
+        original = json.dumps(free)
+        for reply in (original[:-1] + ', "characters":[]}', '{"characters":[],' + original[1:]):
+            model, frames = scripted_model([reply])
+            result = write_scene({'brief':'旅行者。'}, bind(model.ask,stage='writer'))
+            self.assertEqual(result, free)
+            self.assertEqual(len(frames), 1)
+        conflict = original[:-1] + ', "characters":[{"prompt":"other","negative_prompt":""}]}'
+        model, frames = scripted_model([conflict, original])
+        self.assertEqual(write_scene({'brief':'旅行者。'}, bind(model.ask, stage='writer')), free)
+        self.assertIn('characters 重复', frames[1]['instruction'])
+
     def test_free_cast_complete_reply_needs_one_turn(self):
         free = {'prompt':'a crowd','negative':'','framing':'square',
                 'characters':[{'prompt':'short hair','negative_prompt':'hat'}]}
         model, frames = scripted_model([json.dumps(free)])
-        self.assertEqual(write_scene({'characters':[]}, model.ask), free)
+        self.assertEqual(write_scene(writer_context('夜市。', []), model.ask), free)
+        self.assertEqual(frames[0]['input'], {'brief':'夜市。'})
         self.assertEqual(len(frames), 1)

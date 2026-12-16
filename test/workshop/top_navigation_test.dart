@@ -177,7 +177,7 @@ void main() {
   }
 
   testWidgets(
-    'workshop defaults to manual on each visit and keeps the revealed star card',
+    'workshop starts on manual and restores the last star detail after navigation',
     (t) async {
       t.view.physicalSize = const Size(1400, 900);
       t.view.devicePixelRatio = 1;
@@ -251,9 +251,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(nav(kTabWorkshop));
       await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('manual-rule-picker')), findsOneWidget);
-      await t.tap(find.text('星座牌'));
-      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('manual-rule-picker')), findsNothing);
       expect(find.byKey(const ValueKey('brief-star-0')), findsOneWidget);
       expect(find.text('发给 AI 助手'), findsOneWidget);
       await t.enterText(find.byKey(const ValueKey('brief-star-0')), '黄昏的树林');

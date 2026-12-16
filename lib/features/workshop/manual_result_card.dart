@@ -254,8 +254,8 @@ extension _ManualResults on _ManualDrawViewState {
                 style: theme.textTheme.bodySmall,
               ),
             ),
-          if (card['direction'] case final String cue
-              when cue.isNotEmpty && cue != cfg['direction'])
+          if (ruleCaption(card['direction']) case final cue?
+              when cue != ruleCaption(cfg['direction']))
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(

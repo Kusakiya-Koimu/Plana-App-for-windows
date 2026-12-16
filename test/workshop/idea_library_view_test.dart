@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:archive/archive.dart' show ZipDecoder;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -646,6 +649,13 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       IdeaRow? result;
+      final bundle = ZipDecoder().decodeBytes(
+        File('windows/workshop/materials.zip').readAsBytesSync(),
+      );
+      final library = jsonDecode(
+        utf8.decode(bundle.findFile('idea-library.json')!.content),
+      );
+      final bundled = ideaRows(library['rulePresets']);
       const defaults = <String, dynamic>{
         'cast': <String>[],
         'scope': '',
@@ -674,13 +684,17 @@ void main() {
                     final change = await chooseIdeaOptions(
                       context,
                       result ?? defaults,
-                      const [
+                      [
                         ...rules,
                         {
                           'id': 'one',
                           'name': '人物 · 单人',
                           'settings': {'count': 1},
                         },
+                        bundled.firstWhere((r) => r['id'] == designRuleId),
+                        bundled.firstWhere(
+                          (r) => r['id'] == 'inspiration-scenes',
+                        ),
                       ],
                       const [
                         {
@@ -792,6 +806,47 @@ void main() {
       await tap('应用');
       expect(result!['noCast'], isFalse);
       expect(result!['cast'], isEmpty);
+      await tap('打开');
+      await tap('随机 OC');
+      expect(find.textContaining('可抽 2 位 OC'), findsOneWidget);
+      await tap('只抽女孩');
+      expect(find.textContaining('符合条件的 OC 只有 0 位'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '应用'))
+            .enabled,
+        isFalse,
+      );
+      await tap('只抽女孩');
+      await tap('应用');
+      expect(result!['randomCast'], isTrue);
+      expect(result!['randomCount'], 1);
+      expect(result!['cast'], isEmpty);
+      await tap('打开');
+      expect(find.textContaining('可抽 2 位 OC'), findsOneWidget);
+      await tap('人物 · 雨后');
+      expect(find.text('给新角色设计长相和穿搭。'), findsOneWidget);
+      expect(find.text('创意 · 画面构思'), findsOneWidget);
+      expect(find.textContaining('想好角色在做什么'), findsNothing);
+      expect(find.textContaining('委托中明确'), findsNothing);
+      expect(find.textContaining('有冲突时'), findsNothing);
+      await press(key('choose-rule-inspiration-scenes'));
+      expect(find.text('内容 1 · 画面 1'), findsOneWidget);
+      await tap('创意 · 画面构思');
+      await press(key('choose-rule-$designRuleId'));
+      expect(find.textContaining('给新角色设计长相和穿搭。'), findsOneWidget);
+      expect(find.textContaining('不使用已有 OC'), findsOneWidget);
+      expect(key('star-cast-mode'), findsNothing);
+      await tap('应用');
+      expect(result!['preset'], designRuleId);
+      await tap('打开');
+      await tap('人物 · 原创角色设计');
+      await press(key('choose-rule-one'));
+      expect(find.text('预设需要 1 人'), findsOneWidget);
+      expect(key('star-random-count'), findsNothing);
+      await tap('不使用 OC');
+      await tap('应用');
+      expect(result!['randomCast'], isFalse);
       expect(tester.takeException(), isNull);
     },
   );

@@ -21,6 +21,7 @@ import 'idea_workspace.dart';
 import 'tarot_card.dart';
 import 'workshop_drawing.dart';
 import 'workshop_select.dart';
+import 'writer_preview.dart';
 
 List<String> starMaterials(IdeaRow card) => [
   for (final m in ideaRows(card['materials'] ?? [])) m['label'] as String,
@@ -47,6 +48,7 @@ class ConstellationDesk extends ConsumerStatefulWidget {
     required this.api,
     required this.onSelect,
     required this.onReroll,
+    required this.onExplore,
     required this.action,
     required this.send,
     required this.image,
@@ -61,6 +63,7 @@ class ConstellationDesk extends ConsumerStatefulWidget {
   final IdeaWorkspace api;
   final ValueChanged<String> onSelect;
   final ValueChanged<IdeaRow> onReroll;
+  final VoidCallback onExplore;
   final Future<void> Function(String, IdeaRow) action;
   final Future<void> Function(String)? send;
   final Future<Uint8List> Function(IdeaRow) image;
@@ -593,9 +596,28 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
   Widget _brief() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Row(
+      Wrap(
+        spacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(child: Text('创作要求', style: theme.textTheme.titleSmall)),
+          Text('创作要求', style: theme.textTheme.titleSmall),
+          TextButton.icon(
+            key: ValueKey('explore-$id'),
+            onPressed: widget.locked ? null : widget.onExplore,
+            icon: const Icon(Icons.explore_outlined, size: 16),
+            label: const Text('再构思'),
+          ),
+          if (card['previousId'] != null)
+            TextButton.icon(
+              onPressed: widget.locked
+                  ? null
+                  : () => widget.action('switch', {
+                      'id': id,
+                      'brief': widget.editor.text,
+                    }),
+              icon: const Icon(Icons.swap_horiz, size: 16),
+              label: const Text('切换版本'),
+            ),
           if (widget.notice.isNotEmpty)
             Text(widget.notice, style: theme.textTheme.bodySmall),
           TextButton.icon(
@@ -608,6 +630,23 @@ class _DeskState extends ConsumerState<ConstellationDesk> {
             style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
             icon: const Icon(Icons.save_outlined, size: 15),
             label: const Text('保存修改'),
+          ),
+          ValueListenableBuilder(
+            valueListenable: widget.editor,
+            builder: (context, value, _) => TextButton.icon(
+              key: const ValueKey('star-writer-preview'),
+              onPressed: widget.locked || value.text.trim().isEmpty
+                  ? null
+                  : () => showWriterPreview(
+                      context,
+                      widget.api,
+                      id,
+                      value.text.trim(),
+                    ),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              icon: const Icon(Icons.visibility_outlined, size: 16),
+              label: const Text('写词前预览'),
+            ),
           ),
         ],
       ),

@@ -30,6 +30,10 @@ final ideaWorkspaceProvider = Provider<IdeaWorkspace>((ref) {
   final api = WorkshopDrawing(ref);
   final workspace = IdeaWorkspace(
     dataDirectory: Directory('${support.path}/idea-workshop'),
+    readAssistantModel: () async {
+      await ref.read(assistantModelPrefProvider.future);
+      return ref.read(effectiveAssistantModelKeyProvider);
+    },
     readWriterPreset: () async {
       final family = rulesFamilyOf(
         agentImageModel(ref.read(generateProvider).params.model),
@@ -139,7 +143,7 @@ Future<String> _ask(Ref ref, IdeaRow frame) async {
       system:
           "${frame['instruction']}\n只返回符合此 JSON Schema 的对象。\n${jsonEncode(frame['schema'])}",
       messages: [
-        (role: 'user', content: jsonEncode(frame['input']), images: const []),
+        (role: 'user', content: workshopUserMessage(frame), images: const []),
       ],
       think: settings.thinkLevel,
       maxOutputTokens: planner && plan == null

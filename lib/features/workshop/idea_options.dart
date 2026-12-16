@@ -24,9 +24,13 @@ Future<IdeaRow?> chooseIdeaOptions(
       .toList();
   var useCast = current['noCast'] == true
       ? 'none'
+      : current['randomCast'] == true
+      ? 'random'
       : cast.isEmpty
       ? 'rule'
       : 'fixed';
+  var randomGirls = current['randomGirls'] == true;
+  var randomCount = current['randomCount'] as int? ?? 1;
   var rule = rules.where((r) => r['id'] == current['preset']).firstOrNull;
   return showDialog<IdeaRow>(
     context: context,
@@ -67,6 +71,13 @@ Future<IdeaRow?> chooseIdeaOptions(
         }
 
         final count = rule?['settings']?['count'] as int?;
+        final designing = rule?['id'] == designRuleId;
+        final eligible = roles
+            .where((r) => !randomGirls || r['genderHint'] == 'girl')
+            .map(castIdentity)
+            .toSet()
+            .length;
+        final needed = count ?? randomCount;
         final duplicate =
             cast.map((id) => castIdentity(roster[id]!)).toSet().length <
             cast.length;
@@ -113,9 +124,7 @@ Future<IdeaRow?> chooseIdeaOptions(
                               : rule == null
                               ? '从多套规则中挑选合适的组合，最多出 3 张牌。'
                               : [
-                                  if (rule!['settings']['direction']
-                                      case final String cue when cue.isNotEmpty)
-                                    cue,
+                                  ?ruleCaption(rule!['settings']['direction']),
                                   ruleSummary(
                                     rule!['settings'],
                                     categories,
@@ -199,37 +208,91 @@ Future<IdeaRow?> chooseIdeaOptions(
                     ],
                   ]),
                   const SizedBox(height: 14),
-                  Text('角色', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 6),
-                  group([
-                    SegmentedButton<String>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 'rule', label: Text('按规则')),
-                        ButtonSegment(value: 'fixed', label: Text('指定 OC')),
-                        ButtonSegment(value: 'none', label: Text('不使用 OC')),
-                      ],
-                      selected: {useCast},
-                      onSelectionChanged: (s) =>
-                          update(() => useCast = s.first),
-                    ),
-                    const SizedBox(height: 8),
-                    if (useCast == 'fixed')
-                      StarCastPicker(
-                        roster: roster,
-                        selected: cast,
-                        requiredCount: count,
-                        duplicate: duplicate,
-                        onChanged: (ids) => update(() => cast = ids),
-                      )
-                    else
-                      Text(
-                        useCast == 'none'
-                            ? '只保留规则中的人数，不从角色库抽取。'
-                            : '按规则决定人数和是否随机抽取 OC。',
-                        style: help,
+                  if (designing)
+                    const Text('每张牌都是新角色，不使用已有 OC。')
+                  else ...[
+                    Text('角色', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 6),
+                    group([
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: SegmentedButton<String>(
+                          key: const ValueKey('star-cast-mode'),
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(value: 'rule', label: Text('按规则')),
+                            ButtonSegment(
+                              value: 'random',
+                              label: Text('随机 OC'),
+                            ),
+                            ButtonSegment(value: 'fixed', label: Text('指定 OC')),
+                            ButtonSegment(value: 'none', label: Text('不使用 OC')),
+                          ],
+                          selected: {useCast},
+                          onSelectionChanged: (s) =>
+                              update(() => useCast = s.first),
+                        ),
                       ),
-                  ]),
+                      const SizedBox(height: 8),
+                      if (useCast == 'random') ...[
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (count == null) ...[
+                              const Text('出场人数'),
+                              DropdownButton<int>(
+                                key: const ValueKey('star-random-count'),
+                                value: randomCount,
+                                isDense: true,
+                                items: [
+                                  for (var i = 1; i <= 6; i++)
+                                    DropdownMenuItem(
+                                      value: i,
+                                      child: Text('$i 人'),
+                                    ),
+                                ],
+                                onChanged: (v) =>
+                                    update(() => randomCount = v!),
+                              ),
+                            ] else
+                              Text('预设需要 $count 人'),
+                            FilterChip(
+                              label: const Text('只抽女孩'),
+                              selected: randomGirls,
+                              onSelected: (v) => update(() => randomGirls = v),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          eligible < needed
+                              ? '符合条件的 OC 只有 $eligible 位，当前需要 $needed 位。请调整人数或筛选。'
+                              : '可抽 $eligible 位 OC。同一角色的不同形态算一位，同批优先换人。',
+                          style: eligible < needed
+                              ? help?.copyWith(color: colors.error)
+                              : help,
+                        ),
+                      ] else if (useCast == 'fixed')
+                        StarCastPicker(
+                          roster: roster,
+                          selected: cast,
+                          requiredCount: count,
+                          duplicate: duplicate,
+                          onChanged: (ids) => update(() => cast = ids),
+                        )
+                      else
+                        Text(
+                          useCast == 'none'
+                              ? '只保留规则中的人数，不从角色库抽取。'
+                              : restricted
+                              ? '这套规则默认不抽 OC。选择「随机 OC」或「指定 OC」可以更改。'
+                              : '使用预设的人数和角色库设置。预设未指定时，沿用手动抽取的设置。',
+                          style: help,
+                        ),
+                    ]),
+                  ],
                   const SizedBox(height: 12),
                   TextFormField(
                     initialValue: result['note'],
@@ -287,13 +350,19 @@ Future<IdeaRow?> chooseIdeaOptions(
               child: const Text('取消'),
             ),
             FilledButton(
-              onPressed: useCast == 'fixed' && invalidCast
+              onPressed:
+                  !designing &&
+                      ((useCast == 'fixed' && invalidCast) ||
+                          (useCast == 'random' && eligible < needed))
                   ? null
                   : () => Navigator.pop(context, {
                       ...result,
                       'scope': scope,
                       'preset': rule?['id'] ?? '',
                       'noCast': useCast == 'none',
+                      'randomCast': useCast == 'random',
+                      'randomGirls': randomGirls,
+                      'randomCount': randomCount,
                       'cast': useCast == 'fixed' ? cast : <String>[],
                     }),
               child: const Text('应用'),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plana_app/core/store/app_stores.dart';
@@ -23,6 +24,7 @@ class TestWorkspace extends IdeaWorkspace {
   String? message;
   List<IdeaRow>? runEvents;
   bool failStyles = false;
+  bool failPreview = false;
   final deck = <IdeaRow>[
     for (final (i, name) in ['雾里露出半截袖口', '我在车边等你', '转过来才是我的生日'].indexed)
       {
@@ -65,6 +67,20 @@ class TestWorkspace extends IdeaWorkspace {
         {'id': 'ink', 'name': '墨线'},
       ];
     }
+    if (path == 'constellation/preview-writer') {
+      if (failPreview) throw StateError('写词预设读取失败');
+      return {
+        'reuse': body!['id'] == 'star-0',
+        'input': {
+          'brief': body['brief'],
+          if (body['id'] == 'star-1')
+            'characters': [
+              {'displayName': '样例甲', 'prompt': 'silver hair,\nblue eyes'},
+              {'displayName': '样例乙', 'prompt': 'green ribbon'},
+            ],
+        },
+      };
+    }
     if (path == 'constellation/set-ratio') {
       deck.firstWhere((c) => c['id'] == body!['id'])['ratio'] = body!['ratio'];
     }
@@ -73,6 +89,17 @@ class TestWorkspace extends IdeaWorkspace {
         'style': body!['style'] as String,
         'styleName': body['styleName'] as String,
       });
+    }
+    if (path == 'constellation/explore' || path == 'constellation/switch') {
+      final i = deck.indexWhere((c) => c['id'] == body!['id']);
+      final original = deck[i];
+      deck[i] = {
+        ...original,
+        'id': original['previousId'] ?? 'explored',
+        'previousId': original['id'],
+        'brief': path == 'constellation/explore' ? '新构思' : original['oldBrief'],
+        'oldBrief': body!['brief'],
+      };
     }
     if (path == 'ideas/builtin') needsLibrary = false;
     if (path == 'ideas/catalog' || path == 'ideas/builtin') {
@@ -140,6 +167,257 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('星座牌'));
   }
+
+  testWidgets(
+    'writer preview shows the draft and OC originals and copies only the user message',
+    (tester) async {
+      final api = TestWorkspace();
+      await openStars(tester, api);
+      await tester.pumpAndSettle();
+      final open = find.byKey(const ValueKey('star-writer-preview'));
+      expect(open, findsNothing);
+      await tester.tap(find.byType(TarotCard).at(1));
+      await tester.pumpAndSettle();
+      final editor = find.byKey(const ValueKey('brief-star-1'));
+      await tester.enterText(editor, '  ');
+      await tester.pump();
+      expect(tester.widget<TextButton>(open).enabled, isFalse);
+      const draft = '雾里\n“你好”';
+      await tester.enterText(editor, '  $draft  ');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(api.last, {'id': 'star-1', 'brief': draft});
+      expect(find.text(draft), findsOneWidget);
+      expect(find.text('OC 原词 · 样例甲'), findsOneWidget);
+      expect(find.text('silver hair,\nblue eyes'), findsOneWidget);
+      expect(find.text('OC 原词 · 样例乙'), findsOneWidget);
+      expect(find.text('green ribbon'), findsOneWidget);
+      expect(find.text('系统提示词'), findsNothing);
+      expect(find.textContaining('不会再次发送'), findsNothing);
+      final user = jsonEncode({
+        'brief': draft,
+        'characters': [
+          {'displayName': '样例甲', 'prompt': 'silver hair,\nblue eyes'},
+          {'displayName': '样例乙', 'prompt': 'green ribbon'},
+        ],
+      });
+      await tester.tap(find.text('查看原文'));
+      await tester.pumpAndSettle();
+      expect(find.text(user), findsOneWidget);
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.text('复制原文'));
+      await tester.pumpAndSettle();
+      expect(copied, user);
+      await tester.tap(find.text('分段查看'));
+      await tester.pumpAndSettle();
+      expect(find.text('green ribbon'), findsOneWidget);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(editor).controller!.text, '  $draft  ');
+      expect(api.posts, ['constellation/preview-writer']);
+      await tester.tap(find.byKey(const ValueKey('mini-star-0')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(api.last!['id'], 'star-0');
+      expect(find.textContaining('不会再次发送'), findsOneWidget);
+      expect(find.textContaining('OC 原词'), findsNothing);
+      await tester.tap(find.text('查看原文'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(jsonEncode({'brief': api.deck.first['brief']})),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('关闭'));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('an immediate preview error is contained in the dialog', (
+    tester,
+  ) async {
+    final api = TestWorkspace()..failPreview = true;
+    await openStars(tester, api);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TarotCard).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('star-writer-preview')));
+    await tester.pumpAndSettle();
+    expect(find.text('写词预设读取失败'), findsOneWidget);
+    expect(find.text('复制原文'), findsNothing);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'only a revealed card can be explored, switched back or cancelled',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 690);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = TestWorkspace();
+      final longLabel = '画框边缘的白百合随风轻轻摇动' * 5;
+      api.deck[1]['materials'] = [
+        {'id': 'moon', 'label': longLabel},
+      ];
+      await openStars(tester, api);
+      await tester.pumpAndSettle();
+      expect(find.text('再构思'), findsNothing);
+      await tester.tap(find.byType(TarotCard).at(1));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '刚改过的委托');
+      await tester.tap(find.text('再构思'));
+      await tester.pumpAndSettle();
+      for (final title in [
+        '保留构思，换个画法',
+        '保留画面感觉',
+        '保留指定素材',
+        '再大胆一点',
+        '保留角色重抽',
+      ]) {
+        expect(find.text(title), findsOneWidget);
+      }
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(api.posts, isEmpty);
+      await tester.tap(find.text('再构思'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保留指定素材'));
+      await tester.pumpAndSettle();
+      final start = find.widgetWithText(FilledButton, '重新构思这张牌');
+      expect(tester.widget<FilledButton>(start).enabled, isFalse);
+      final item = find.byType(CheckboxListTile);
+      expect(
+        tester
+            .getSize(find.descendant(of: item, matching: find.text(longLabel)))
+            .height,
+        greaterThan(30),
+      );
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(api.posts, ['constellation/explore']);
+      expect(api.last, {
+        'id': 'star-1',
+        'mode': 'keep',
+        'keep': ['moon'],
+        'brief': '刚改过的委托',
+      });
+      expect(find.text('新构思'), findsOneWidget);
+      await tester.ensureVisible(find.text('切换版本'));
+      await tester.tap(find.text('切换版本'));
+      await tester.pumpAndSettle();
+      expect(api.posts.last, 'constellation/switch');
+      expect(api.last?['id'], 'explored');
+      expect(find.text('刚改过的委托'), findsOneWidget);
+      expect(api.deck, hasLength(3));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('bold uses the edited commission without the old pins', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(1120, 940);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = TestWorkspace();
+    api.deck.first['materials'] = [
+      {'id': 'moon', 'label': '月光'},
+    ];
+    await openStars(t, api);
+    await t.pumpAndSettle();
+    await t.tap(find.byType(TarotCard).first);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('brief-star-0')), '我的新构思');
+    await t.tap(find.text('再构思'));
+    await t.pumpAndSettle();
+    expect(find.text('保留主题或情感，重新设计动作、场景或画面关系。'), findsOneWidget);
+    await t.tap(find.text('保留指定素材'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(CheckboxListTile).first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('再大胆一点'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('重新构思这张牌'));
+    await t.pumpAndSettle();
+    expect(api.last, {'mode': 'bold', 'id': 'star-0', 'brief': '我的新构思'});
+    expect(api.posts, ['constellation/explore']);
+  });
+
+  testWidgets(
+    'only a random OC card offers a new cast; cancellation preserves its draft',
+    (t) async {
+      t.view.physicalSize = const Size(1120, 940);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final api = TestWorkspace();
+      api.deck.first['origin'] = {'randomGirls': false};
+      await openStars(t, api);
+      await t.pumpAndSettle();
+      await t.tap(find.byType(TarotCard).first);
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const ValueKey('brief-star-0')), '保留我的主题');
+      await t.tap(find.text('再构思'));
+      await t.pumpAndSettle();
+      expect(find.text('换人重抽'), findsOneWidget);
+      await t.tap(find.text('取消'));
+      await t.pumpAndSettle();
+      expect(api.posts, isEmpty);
+      expect(find.text('保留我的主题'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('reroll-star-0')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('重新构思这张牌'));
+      await t.pumpAndSettle();
+      expect(api.last, {'mode': 'recast', 'id': 'star-0', 'brief': '保留我的主题'});
+      expect(find.byKey(const ValueKey('brief-explored')), findsOneWidget);
+      expect(api.deck[1]['id'], 'star-1');
+    },
+  );
+
+  testWidgets(
+    'switching subpages preserves the material search and unsaved brief',
+    (t) async {
+      t.view.physicalSize = const Size(1200, 890);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final api = TestWorkspace();
+      await openStars(t, api);
+      await t.pumpAndSettle();
+      await t.tap(find.byType(TarotCard).first);
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const ValueKey('brief-star-0')), '未提交的草稿');
+      await t.tap(find.text('素材库'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, '透视');
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      await t.tap(find.text('手动抽取'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('星座牌'));
+      await t.pumpAndSettle();
+      expect(find.text('未提交的草稿'), findsOneWidget);
+      await t.tap(find.text('素材库'));
+      await t.pumpAndSettle();
+      expect(find.text('透视'), findsOneWidget);
+      expect(api.posts, isEmpty);
+    },
+  );
 
   for (final width in [680.0, 1440.0]) {
     testWidgets('live frames follow only the active job and its card at $width', (
@@ -356,7 +634,12 @@ void main() {
       expect(api.last!['newCanvas'], isTrue);
       await tester.tap(find.byKey(const ValueKey('reroll-star-2')));
       await tester.pumpAndSettle();
-      expect(api.posts.last, 'constellation/reroll');
+      expect(find.text('换人重抽'), findsNothing);
+      expect(api.posts.last, 'constellation/write');
+      await tester.tap(find.text('重新构思这张牌'));
+      await tester.pumpAndSettle();
+      expect(api.posts.last, 'constellation/explore');
+      expect(api.last!['mode'], 'fresh');
       expect(api.last!['id'], 'star-2');
     },
   );

@@ -1,7 +1,7 @@
 # Ship the worker and the public starter library only. Never enumerate a user's Idea directory.
 $planaWorkshopScripts = @(
     'worker.py', 'migrate.py', 'idea_store.py', 'idea_native.py',
-    'constellation.py', 'constellation_clients.py', 'constellation_prompts.py', 'constellation_selection.py',
+    'constellation.py', 'constellation_clients.py', 'constellation_prompts.py', 'constellation_selection.py', 'constellation_scenes.py',
     'idea-engine.js', 'idea-library.cjs', 'manual_engine.cjs', 'constellation_engine.cjs'
 )
 $planaWorkshopFiles = $planaWorkshopScripts + 'materials.zip'

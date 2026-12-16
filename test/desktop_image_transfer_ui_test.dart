@@ -211,6 +211,7 @@ void main() {
           api: api,
           onSelect: (_) {},
           onReroll: (_) {},
+          onExplore: () {},
           action: (_, _) async {},
           send: null,
           image: (_) async => result.bytes!,

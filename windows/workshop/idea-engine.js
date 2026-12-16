@@ -28,7 +28,10 @@
   function categoryWeight(category, options) {
     const setting=options.categories[category.id];
     const preferred=setting.preferred || options.families?.[category.family||'其他']?.preferred;
-    return Number(setting.weight ?? 1) * (preferred && options.mode!=='category' ? 3 : 1);
+    const weight = Number(setting.weight ?? 1) * (preferred && options.mode!=='category' ? 3 : 1);
+    // In a star deal, reduce repeat odds relative to the category's configured weight.
+    const used = options.categoryUsage?.get(category.id) || 0;
+    return used && weight > 0 ? weight / (1 + used / weight) : weight;
   }
   function reviewSignature(m) {
     const fields=[m.label,[...m.categoryIds].sort(),m.minPeople||1,[...(m.aliases||[])].sort()];
@@ -411,7 +414,18 @@
         if(!next && options.allowPartialBatch) return batch;
         if(!next)throw Error('本批没有足够的不同组合，请放宽素材限定或减少每批张数。');
         const key=signature(next);
+        if (options.castUsage) {
+          for (const c of next.characters) {
+            const key = norm(c.name);
+            options.castUsage.set(key, (options.castUsage.get(key) || 0) + 1);
+          }
+          next.girlsOnly = !!options.girlsOnly;
+        }
         cycle?.accept(next.tokens);
+        const counts = options.categoryUsage;
+        if (counts) for (const t of next.tokens) {
+          if (!t.locked) counts.set(t.categoryId, (counts.get(t.categoryId) || 0) + 1);
+        }
         used.add(key);seen.add(key);batch.push(carryRelated(next,old));
         if(usage)for(const t of next.tokens)if(!t.locked)usage.set(t.id,(usage.get(t.id)||0)+1);
       }catch(e){
@@ -497,7 +511,7 @@
     });
     return {ideas:next,reports};
   }
-  function cast(records, count, selection = [], girlsOnly = false, random = Math.random) {
+  function cast(records, count, selection = [], girlsOnly = false, random = Math.random, usage) {
     count = integer(count,1,6,'人数');
     const result = [], used = new Set();
     // Reserve all explicitly chosen characters before filling random slots.
@@ -513,7 +527,13 @@
         const pool = records.filter(x => !used.has(norm(x.name)) && (!girlsOnly || x.genderHint === 'girl'));
         if (!pool.length) throw Error('符合筛选条件的 OC 不足，请调整人数或女孩筛选。');
         // Draw identities first so characters with many forms have no extra probability.
-        const name = choose([...new Set(pool.map(x => x.name))],random);
+        let names = [...new Set(pool.map(x => x.name))];
+        if (usage) {
+          const times = name => usage.get(norm(name)) || 0;
+          const least = Math.min(...names.map(times));
+          names = names.filter(name => times(name) === least);
+        }
+        const name = choose(names,random);
         c = choose(pool.filter(x => x.name === name),random); used.add(norm(c.name));
       }
       result.push({...c});
@@ -720,7 +740,7 @@
     if(options.useOC===false)return [];
     const selected = previous?.useOC!==false && previous?.castLocked
       ? previous.characters.map(c => c.id) : options.selected;
-    return cast(records,options.count,selected,options.girlsOnly,random);
+    return cast(records,options.count,selected,options.girlsOnly,random,options.castUsage);
   }
   const signature = idea => JSON.stringify([idea.count,idea.useOC!==false,idea.tokens.map(t=>t.id).sort(), (idea.characters||[]).map(c=>c.id).sort()]);
   const api = {sample, sampleBatch, sceneCycle, pinMaterial, applyPinnedMaterials, spreadPins, cast, exportText, assistantBrief, signature, norm, integer, index, eligibleCount,ruleSettings,applyRules,ideaCast,materialNames,materialText,reviewSignature,reviewStatus,reviewedCatalog,familyMatches,legacyVisualFamily:LEGACY_VISUAL_FAMILY};

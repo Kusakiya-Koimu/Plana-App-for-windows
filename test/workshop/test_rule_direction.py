@@ -155,7 +155,9 @@ class RuleDirectionTest(unittest.TestCase):
         self.assertEqual(data['用户要求'], '')
         self.assertEqual(data['各配置的预设参考'], {1:self.direction, 2:'递给画外的人。'})
         self.assertEqual([row[1] for row in data['候选']['共用']], [1,1,2])
-        self.assertEqual([row[-1] for row in data['候选']['共用']], [[1],[2],[3]])
+        refs = [row[-1] for row in data['候选']['共用']]
+        self.assertEqual(refs, [['1·角色0'],['2·角色1'],['3·角色2']])
+        self.assertEqual([data['角色资料'][key][0] for key, in refs], ['角色0','角色1','角色2'])
 
 
 if __name__ == '__main__':

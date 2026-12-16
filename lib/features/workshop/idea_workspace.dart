@@ -3,8 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+const designRuleId = 'plana-character-design';
+
 typedef IdeaRow = Map<String, dynamic>;
 List<IdeaRow> ideaRows(dynamic value) => (value as List).cast<IdeaRow>();
+
+String workshopUserMessage(IdeaRow frame) => jsonEncode(frame['input']);
 
 class IdeaWorkspace {
   IdeaWorkspace({
@@ -15,6 +19,7 @@ class IdeaWorkspace {
     this.readStyles,
     this.readModels,
     this.readWriterPreset,
+    this.readAssistantModel,
     this.native,
   }) : worker = worker ?? installedWorker;
 
@@ -28,6 +33,7 @@ class IdeaWorkspace {
   final FutureOr<List<IdeaRow>> Function()? readOcEntries;
   final Future<List<IdeaRow>> Function()? readStyles, readModels;
   final Future<IdeaRow> Function()? readWriterPreset;
+  final Future<String> Function()? readAssistantModel;
   final Future<IdeaRow> Function(IdeaRow)? native;
   String? importFrom;
   // A new manual tab must read the state after the previous tab's last edits.
@@ -123,24 +129,31 @@ class IdeaWorkspace {
     if (process == null) throw StateError('本地 Idea 工作进程未能启动。');
     final id = ++_nextId;
     final usesRoster = switch (path) {
-      'ideas/ocs' => true,
+      'ideas/ocs' || 'constellation/explore' => true,
       'manual/deal' || 'manual/reroll' => body?['useOC'] != false,
       'manual/pin' => body?['target'] == 'new' && body?['useOC'] != false,
-      'constellation/plan' || 'constellation/reroll' => body?['noCast'] != true,
+      'constellation/plan' =>
+        body?['noCast'] != true && body?['preset'] != designRuleId,
       _ => false,
     };
-    final needsWriter =
+    final writes =
         path == 'constellation/draw' || path == 'constellation/write';
+    final needsWriter = writes || path == 'constellation/preview-writer';
     final line = jsonEncode({
       'id': id,
       'path': path,
       'body': ?(needsWriter
-          ? {...?body, 'writerPreset': await readWriterPreset!()}
+          ? {
+              ...?body,
+              'writerPreset': await readWriterPreset!(),
+              if (readAssistantModel != null)
+                'assistantModel': await readAssistantModel!(),
+            }
           : body),
       'query': ?query,
       if (usesRoster && readOcEntries != null)
         'ocEntries': await readOcEntries!(),
-      if (needsWriter) 'styles': await readStyles!(),
+      if (writes) 'styles': await readStyles!(),
       if (importFrom != null) 'importFrom': importFrom,
     });
     final reply = Completer<dynamic>();

@@ -26,6 +26,29 @@ class FirstRunTest(unittest.TestCase):
             self.assertTrue(migrate(target, builtin=True))
             self.assertEqual(Workspace(target, LauncherModel(self.fail)).library.catalog()['total'], 85916)
 
+    def test_import_keeps_the_previous_version_image_when_switching_cards(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, target = Path(folder)/'old', Path(folder)/'new'
+            migrate(source, builtin=True)
+            work = source/'.data-work'
+            work.mkdir(exist_ok=True)
+            image = work/'earlier.png'
+            image.write_bytes(b'earlier')
+            (work/'unrelated.png').write_bytes(b'unrelated')
+            previous = dict(id='a', characters=[], imagePath=str(image))
+            current = dict(id='b', brief='修改后的委托', characters=[], previous=previous)
+            session = work/'constellation-session.json'
+            original = json.dumps(dict(phase='ready', cards=[current])).encode()
+            session.write_bytes(original)
+
+            migrate(target, source)
+            stars = Workspace(target, LauncherModel(self.fail)).stars
+            stars.start('switch', {'id': 'b'})
+            self.assertEqual(stars.image('a'), target/'.data-work'/'earlier.png')
+            self.assertEqual(stars.image('a').read_bytes(), b'earlier')
+            self.assertFalse((target/'.data-work'/'unrelated.png').exists())
+            self.assertEqual(session.read_bytes(), original)
+
     def test_bundled_library_works_without_an_oc_or_online_model(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)/'workshop'
@@ -41,7 +64,7 @@ class FirstRunTest(unittest.TestCase):
             })
             self.assertEqual(catalog['total'], 85916)
             self.assertEqual(len(catalog['categories']), 48)
-            self.assertEqual(len(catalog['rulePresets']), 42)
+            self.assertEqual(len(catalog['rulePresets']), 43)
             self.assertEqual(catalog['presets'], DEFAULT_PRESETS)
             self.assertEqual(len(catalog['presets']), 6)
             self.assertNotIn('sceneHistory', data)
@@ -127,7 +150,7 @@ class FirstRunTest(unittest.TestCase):
                 else:
                     batches['common'].append(dict(rule=rule['id'], scope='common', size=6))
                 batches['reviewed'].append(dict(rule=rule['id'], scope='reviewed', size=6))
-            self.assertEqual((len(batches['common']), len(batches['reviewed'])), (32,42))
+            self.assertEqual((len(batches['common']), len(batches['reviewed'])), (33,43))
             # A single run deduplicates identical cards across both scopes.
             for scope, group in batches.items():
                 with self.subTest(scope=scope):

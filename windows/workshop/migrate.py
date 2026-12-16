@@ -54,7 +54,8 @@ def copy_library(source, ready, target):
     session = old/'constellation-session.json'
     if session.is_file():
         saved = json.loads(session.read_bytes())
-        for row in [*saved['cards'],saved.get('recalled')]:
+        cards = saved['cards']
+        for row in [*cards, saved.get('recalled'), *(card.get('previous') for card in cards)]:
             if row and row.get('imagePath'):
                 image = Path(row['imagePath'])
                 if image.is_file() and image.parent.resolve()==old.resolve():

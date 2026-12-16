@@ -25,9 +25,12 @@ Future<IdeaRow?> chooseDrawRule(
       categories,
       summarize: true,
     ).join(' ').toLowerCase();
-    keywords[r['id']] =
-        '${r['name']} ${cfg['direction'] ?? ''} ${ruleCategories(cfg, categories).join(' ')} ${ruleMaterialTerms(cfg, materialNames).join(' ')}'
-            .toLowerCase();
+    keywords[r['id']] = [
+      r['name'],
+      if (cfg['direction'] case final String cue) ...[cue, ?ruleCaption(cue)],
+      ...ruleCategories(cfg, categories),
+      ...ruleMaterialTerms(cfg, materialNames),
+    ].join(' ').toLowerCase();
   }
   var filter = '', query = '';
   final anchored = anchor != null;
@@ -147,8 +150,7 @@ Future<IdeaRow?> chooseDrawRule(
                         ),
                       ],
                     ),
-                    if (s['direction'] case final String cue
-                        when cue.isNotEmpty) ...[
+                    if (ruleCaption(s['direction']) case final cue?) ...[
                       const SizedBox(height: 5),
                       Text(
                         cue,

@@ -251,32 +251,55 @@ void main() {
             ],
           }),
         );
+        final messages = <String>[];
         final w = IdeaWorkspace(
           worker: worker,
           dataDirectory: dir,
           native: api.native,
-          readWriterPreset: () async => {'name': 'test', 'text': ''},
+          readWriterPreset: () async => {
+            'name': 'test',
+            'text': 'preset instruction',
+          },
           readStyles: api.readStyles,
-          completeModel: (frame) async => jsonEncode({
-            'framing': 'square',
-            'negative': 'text',
-            'prompt': 'garden, afternoon',
-            'role_details': {
-              'Character 1': {
-                'direction': 'standing',
-                'negative_prompt': 'hat',
+          completeModel: (frame) async {
+            messages.add(workshopUserMessage(frame));
+            return jsonEncode({
+              'framing': 'square',
+              'negative': 'text',
+              'prompt': 'garden, afternoon',
+              'role_details': {
+                'Character 1': {
+                  'direction': 'standing',
+                  'negative_prompt': 'hat',
+                },
               },
-            },
-          }),
+            });
+          },
         );
         addTearDown(w.close);
-        await w.request('constellation/state');
+        const draft = '雨中的花园，伞上写着 "Green"。';
+        final preview = await w.request(
+          'constellation/preview-writer',
+          body: {'id': 'c1', 'brief': draft},
+        );
+        expect(preview, {
+          'reuse': false,
+          'input': {
+            'brief': draft,
+            'characters': [
+              {'displayName': 'Tester', 'prompt': 'green hair'},
+            ],
+          },
+        });
+        expect(messages, isEmpty);
         expect(generator.jobs, isEmpty);
+        final before = await w.request('constellation/state');
+        expect(before['cards'].single['brief'], 'garden');
         await w.request(
           'constellation/draw',
           body: {
             'id': 'c1',
-            'brief': 'garden',
+            'brief': draft,
             'canvasId': initial,
             'newCanvas': fresh,
           },
@@ -289,6 +312,7 @@ void main() {
         }
         expect(state['phase'], 'ready', reason: state['message']);
         expect(generator.jobs, hasLength(1));
+        expect(messages.single, workshopUserMessage(preview));
         expect(generator.previewCard, 'c1');
         expect(c.read(workshopRunProvider), isNull);
         final s = generator.jobs.single;
@@ -325,12 +349,15 @@ void main() {
       final api = c.read(ideaWorkspaceProvider);
       final dir = Directory('${root.path}/stars-write');
       var calls = 0;
+      var model = 'model-A';
+      var preset = 'preset-A';
       final w = IdeaWorkspace(
         worker: worker,
         dataDirectory: dir,
         native: api.native,
         readStyles: api.readStyles,
-        readWriterPreset: () async => {'name': 'test', 'text': ''},
+        readWriterPreset: () async => {'name': 'test', 'text': preset},
+        readAssistantModel: () async => model,
         completeModel: (frame) async {
           calls++;
           return jsonEncode({
@@ -390,7 +417,23 @@ void main() {
         'constellation/set-ratio',
         body: {'id': 'a', 'ratio': 'landscape'},
       );
+      Future<void> checkPreview(bool reuse, {String brief = 'garden'}) async {
+        final previousCalls = calls;
+        final preview = await w.request(
+          'constellation/preview-writer',
+          body: {'id': 'a', 'brief': brief},
+        );
+        expect(preview, {
+          'input': {'brief': brief},
+          'reuse': reuse,
+        });
+        expect(calls, previousCalls);
+      }
+
+      await checkPreview(false);
       final written = await run('write');
+      await checkPreview(true);
+      await checkPreview(false, brief: 'edited');
       expect(written['written']['width'], 1216);
       expect(written['written']['height'], 832);
       expect(written['written']['prompt'], 'garden, afternoon');
@@ -417,6 +460,7 @@ void main() {
         'constellation/set-ratio',
         body: {'id': 'a', 'ratio': 'square'},
       );
+      await checkPreview(true);
       final repeat = await run('draw', redraw: true);
       expect(repeat['imageRevision'], isNot(original['imageRevision']));
       expect(generator.jobs.last.prompt, contains('watercolor'));
@@ -424,6 +468,15 @@ void main() {
       expect(calls, 1);
       await run('write', brief: 'garden in the rain');
       expect(calls, 2);
+      model = 'model-B';
+      await checkPreview(false, brief: 'garden in the rain');
+      await run('write', brief: 'garden in the rain');
+      expect(calls, 3);
+      await checkPreview(true, brief: 'garden in the rain');
+      preset = 'preset-B';
+      await checkPreview(false, brief: 'garden in the rain');
+      await run('write', brief: 'garden in the rain');
+      expect(calls, 4);
       expect(generator.jobs, hasLength(2));
     },
   );

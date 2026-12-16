@@ -10,6 +10,7 @@ import 'idea_workspace_provider.dart';
 import 'idea_library_view.dart';
 import 'manual_draw_view.dart';
 import 'idea_options.dart';
+import 'idea_exploration.dart';
 import 'rule_summary.dart';
 import 'idea_workspace.dart';
 import 'package:file_picker/file_picker.dart';
@@ -103,6 +104,27 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
   };
   Timer? timer;
   int tab = 4;
+  int manualRequest = 0;
+  final visited = {4};
+  void _visit(int value) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      tab = value;
+      visited.add(value);
+    });
+  }
+
+  Future<void> _explore(IdeaRow card, {bool redraw = false}) async {
+    final choice = await chooseExploration(context, card, redraw: redraw);
+    if (choice == null || !mounted) return;
+    final id = card['id'] as String;
+    await _action('explore', {
+      'id': id,
+      'brief': drafts[id]?.text ?? card['brief'],
+      ...choice,
+    });
+  }
+
   String? manualRule;
   String error = '', selected = '';
   String notice = '';
@@ -144,15 +166,6 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
   }
 
   @override
-  void didUpdateWidget(_WorkshopPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) {
-      tab = 4;
-      manualRule = null;
-    }
-  }
-
-  @override
   void dispose() {
     timer?.cancel();
     for (final c in drafts.values) {
@@ -178,9 +191,14 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
       error = '';
       final live = cards.map((c) => c['id']).toSet();
       if (!live.contains(selected)) {
-        selected = replacing && before >= 0 && before < cards.length
-            ? cards[before]['id']
-            : '';
+        final other = cards
+            .where((c) => c['previousId'] == selected)
+            .firstOrNull;
+        selected =
+            other?['id'] ??
+            (replacing && before >= 0 && before < cards.length
+                ? cards[before]['id']
+                : '');
       }
       for (final id
           in drafts.keys.where((key) => !live.contains(key)).toList()) {
@@ -239,6 +257,10 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
       notice = '';
     });
     try {
+      if (name == 'plan' && await api.manualSave == false) {
+        throw StateError('手动抽取的修改未能保存，请先核对设置。');
+      }
+      if (!mounted) return;
       final data =
           await api.request('constellation/$name', body: body) as IdeaRow;
       _adopt(data);
@@ -335,10 +357,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                                 child: Semantics(
                                   selected: tab == i,
                                   child: TextButton.icon(
-                                    onPressed: () => setState(() {
-                                      manualRule = null;
-                                      tab = i;
-                                    }),
+                                    onPressed: () => _visit(i),
                                     icon: box.maxWidth < 510
                                         ? null
                                         : Icon(icon, size: 17),
@@ -498,7 +517,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                               ),
                               const SizedBox(height: 8),
                               const Text(
-                                '内置 48 个分类和 42 套抽取规则，无需角色库。也可以导入已有的素材和抽卡记录。',
+                                '内置 48 个分类和 43 套抽取规则，无需角色库。也可以导入已有的素材和抽卡记录。',
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 16),
@@ -531,94 +550,122 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                       )
                     else
                       const Spacer(),
-                  ] else if (tab == 4)
+                  ] else
                     Expanded(
-                      child: ManualDrawView(
-                        initialRule: manualRule,
-                        sendBrief: widget.sendBrief,
-                        api: api,
-                        catalog: catalog!,
-                        onRevision: (value) {
-                          if (mounted && catalog != null) {
-                            setState(
-                              () => catalog = {...catalog!, 'revision': value},
-                            );
-                          }
-                        },
-                        reload: _catalog,
-                      ),
-                    )
-                  else if (tab != 0)
-                    Expanded(
-                      child: IdeaLibraryView(
-                        tab: tab,
-                        api: api,
-                        catalog: catalog!,
-                        reload: _catalog,
-                        onUseManual: (id) => setState(() {
-                          manualRule = id;
-                          tab = 4;
-                        }),
-                        useRule: (v) => setState(() {
-                          final rule = ideaRows(
-                            catalog!['rulePresets'],
-                          ).firstWhere((r) => r['id'] == v);
-                          options = {
-                            ...options,
-                            'preset': v,
-                            if (usesRestricted(rule['settings']))
-                              'scope': 'reviewed',
-                          };
-                          tab = 0;
-                        }),
-                      ),
-                    )
-                  else ...[
-                    if (busy) ...[
-                      const LinearProgressIndicator(minHeight: 2),
-                      Text(
-                        state['message'] ?? '',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                    if (!busy &&
-                        (noNewCards ||
-                            (state['phase'] == 'ready' &&
-                                cards.length < 3 &&
-                                cards.isNotEmpty)))
-                      Text(state['message'] ?? ''),
-                    Expanded(
-                      child: activeCard == null
-                          ? _overview(showRunFirst)
-                          : ConstellationDesk(
-                              cards: cards,
-                              selected: activeCard,
-                              locked: pending || busy,
-                              newCanvas: newCanvas,
-                              api: api,
-                              editor: drafts.putIfAbsent(
-                                selected,
-                                () => TextEditingController(
-                                  text: activeCard['brief'],
-                                ),
+                      child: IndexedStack(
+                        sizing: StackFit.expand,
+                        index: tab == 4 ? 3 : tab,
+                        children: [
+                          for (final i in [0, 1, 2, 4])
+                            if (!visited.contains(i))
+                              const SizedBox.shrink()
+                            else
+                              TickerMode(
+                                enabled: i == tab && widget.active,
+                                child: switch (i) {
+                                  0 => Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (busy) ...[
+                                        const LinearProgressIndicator(
+                                          minHeight: 2,
+                                        ),
+                                        Text(
+                                          state['message'] ?? '',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                      if (!busy &&
+                                          (noNewCards ||
+                                              (state['phase'] == 'ready' &&
+                                                  cards.length < 3 &&
+                                                  cards.isNotEmpty)))
+                                        Text(state['message'] ?? ''),
+                                      Expanded(
+                                        child: activeCard == null
+                                            ? _overview(showRunFirst)
+                                            : ConstellationDesk(
+                                                cards: cards,
+                                                selected: activeCard,
+                                                locked: pending || busy,
+                                                newCanvas: newCanvas,
+                                                api: api,
+                                                editor: drafts.putIfAbsent(
+                                                  selected,
+                                                  () => TextEditingController(
+                                                    text: activeCard['brief'],
+                                                  ),
+                                                ),
+                                                onSelect: _select,
+                                                onReroll: (card) => _explore(
+                                                  card,
+                                                  redraw: true,
+                                                ),
+                                                onExplore: () =>
+                                                    _explore(activeCard),
+                                                action: _action,
+                                                send: widget.sendBrief,
+                                                image: _image,
+                                                openCanvas: () =>
+                                                    _goToCanvas(activeCard),
+                                                monitor: _monitor(
+                                                  showRunFirst
+                                                      ? null
+                                                      : activeCard,
+                                                ),
+                                                notice: notice,
+                                              ),
+                                      ),
+                                    ],
+                                  ),
+                                  4 => ManualDrawView(
+                                    key: ValueKey(manualRequest),
+                                    initialRule: manualRule,
+                                    sendBrief: widget.sendBrief,
+                                    api: api,
+                                    catalog: catalog!,
+                                    onRevision: (value) {
+                                      if (mounted && catalog != null) {
+                                        setState(
+                                          () => catalog = {
+                                            ...catalog!,
+                                            'revision': value,
+                                          },
+                                        );
+                                      }
+                                    },
+                                    reload: _catalog,
+                                  ),
+                                  _ => IdeaLibraryView(
+                                    tab: i,
+                                    api: api,
+                                    catalog: catalog!,
+                                    reload: _catalog,
+                                    onUseManual: (id) {
+                                      manualRule = id;
+                                      manualRequest++;
+                                      _visit(4);
+                                    },
+                                    useRule: (v) {
+                                      final rule = ideaRows(
+                                        catalog!['rulePresets'],
+                                      ).firstWhere((r) => r['id'] == v);
+                                      options = {
+                                        ...options,
+                                        'preset': v,
+                                        if (usesRestricted(rule['settings']))
+                                          'scope': 'reviewed',
+                                      };
+                                      _visit(0);
+                                    },
+                                  ),
+                                },
                               ),
-                              onSelect: _select,
-                              onReroll: (card) => _action('reroll', {
-                                ...options,
-                                'id': card['id'],
-                              }),
-                              action: _action,
-                              send: widget.sendBrief,
-                              image: _image,
-                              openCanvas: () => _goToCanvas(activeCard),
-                              monitor: _monitor(
-                                showRunFirst ? null : activeCard,
-                              ),
-                              notice: notice,
-                            ),
+                        ],
+                      ),
                     ),
-                  ],
                 ],
               ),
             );
@@ -658,10 +705,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
                   ),
                   const SizedBox(height: 10),
                   TextButton.icon(
-                    onPressed: () => setState(() {
-                      manualRule = null;
-                      tab = 4;
-                    }),
+                    onPressed: () => _visit(4),
                     icon: const Icon(Icons.casino_outlined, size: 18),
                     label: const Text('只抽本地素材'),
                   ),
@@ -722,8 +766,17 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
       'reviewed' => '全部已审核',
       _ => '精选和全部已审核',
     };
+    final role = options['preset'] == designRuleId
+        ? '新角色'
+        : options['noCast'] == true
+        ? '不使用 OC'
+        : options['randomCast'] == true
+        ? '随机 OC'
+        : (options['cast'] as List? ?? []).isNotEmpty
+        ? '指定 OC'
+        : '按规则';
     return Container(
-      constraints: const BoxConstraints(maxWidth: 215),
+      constraints: const BoxConstraints(maxWidth: 280),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: cs.surfaceContainerLow,
@@ -731,7 +784,7 @@ class _IdeaStudioScreenState extends ConsumerState<_WorkshopPage> {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        '${_ruleName()} · $scope',
+        '$role · ${_ruleName()} · $scope',
         style: Theme.of(context).textTheme.bodySmall,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,

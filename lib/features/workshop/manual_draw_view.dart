@@ -186,6 +186,18 @@ class _ManualDrawViewState extends State<ManualDrawView> {
     load(widget.initialRule);
   }
 
+  @override
+  void didUpdateWidget(ManualDrawView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A rule or material can be edited while the manual page is kept alive.
+    final revision = widget.catalog['revision'];
+    if (data != null &&
+        revision != oldWidget.catalog['revision'] &&
+        revision != data!['revision']) {
+      load();
+    }
+  }
+
   Future<void> load([String? rule]) async {
     await run(() async {
       final next = await widget.api.request('manual/state') as IdeaRow;

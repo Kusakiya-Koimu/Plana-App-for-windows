@@ -78,6 +78,18 @@ def single_choice(text, schema):
     return value
 
 
+def writer_fields(pairs):
+    # Some replies append a second, empty characters array after the actual cast.
+    fields = {}
+    for name, value in pairs:
+        if name in fields and fields[name] != value:
+            if name != 'characters' or [] not in (fields[name], value):
+                raise ModelReplyError(f'写词回复中的 {name} 重复且内容不一致，请只填写一次。')
+            value = fields[name] or value
+        fields[name] = value
+    return fields
+
+
 def check_schema(value, schema, path='result', *, defer_fields=False):
     kind = schema['type']
     types = {'object': dict, 'array': list, 'string': str, 'integer': int, 'boolean': bool}
@@ -167,7 +179,7 @@ class LauncherModel:
                     raise ModelReplyError('聊天模型给出了图片链接；当前步骤需要文字结果。')
                 result = single_choice(text, schema) if not text.startswith('{') else None
                 if result is None:
-                    result = json.loads(text)
+                    result = json.loads(text, object_pairs_hook=writer_fields if stage == 'writer' else None)
                 check_schema(result, schema, defer_fields=defer_fields)
                 return result
             except ValueError as err:
